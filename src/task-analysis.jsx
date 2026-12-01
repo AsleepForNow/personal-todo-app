@@ -15,21 +15,49 @@ const errors = {
 
 const pending = data => data?.state === 'queued' || data?.state === 'running'
 const dateFormat = new Intl.DateTimeFormat('zh-Hans', { dateStyle: 'medium', timeStyle: 'short' })
+const analysisCache = new Map()
+const analysisInflight = new Map()
+
+function readCachedAnalysis(task, revision) {
+  if (!task) return null
+  const entry = analysisCache.get(task)
+  if (!entry || entry.revision !== revision || Date.now() >= entry.expires) return null
+  return entry.data
+}
+
+function writeCachedAnalysis(task, revision, data) {
+  if (!task || !data) return
+  analysisCache.delete(task)
+  analysisCache.set(task, { revision, data, expires: Date.now() + 30_000 })
+  if (analysisCache.size > 30) analysisCache.delete(analysisCache.keys().next().value)
+}
+
+export function prefetchTaskAnalysis(task, revision) {
+  if (!task || readCachedAnalysis(task, revision)) return
+  const key = `${task}:${revision}`
+  if (analysisInflight.has(key)) return
+  const promise = api('/tasks/' + task + '/analysis')
+    .then(data => { writeCachedAnalysis(task, revision, data) })
+    .catch(() => {})
+    .finally(() => { if (analysisInflight.get(key) === promise) analysisInflight.delete(key) })
+  analysisInflight.set(key, promise)
+}
 
 export function useTaskAnalysis(task, revision, onError) {
-  const [data, setData] = useState(null)
+  const [data, setData] = useState(() => readCachedAnalysis(task, revision))
   const [loadFailure, setLoadFailure] = useState('')
   const [runFailure, setRunFailure] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [stateTask, setStateTask] = useState(task)
+  const [stateKey, setStateKey] = useState(`${task ?? ''}:${revision}`)
   const activeTask = useRef(task)
   useLayoutEffect(() => {
     activeTask.current = task
     return () => { activeTask.current = null }
   }, [task])
-  if (stateTask !== task) {
-    setStateTask(task)
-    setData(null)
+  const nextKey = `${task ?? ''}:${revision}`
+  if (stateKey !== nextKey) {
+    setStateKey(nextKey)
+    setData(readCachedAnalysis(task, revision))
     setLoadFailure('')
     setRunFailure('')
     setSubmitting(false)
@@ -43,6 +71,7 @@ export function useTaskAnalysis(task, revision, onError) {
       try {
         const next = await api(path, { signal: control.signal })
         if (control.signal.aborted || activeTask.current !== task) return
+        writeCachedAnalysis(task, revision, next)
         setData(next)
         setLoadFailure('')
         if (pending(next)) setRunFailure('')
@@ -63,7 +92,10 @@ export function useTaskAnalysis(task, revision, onError) {
     setSubmitting(true)
     try {
       const next = await api(path, { method: 'POST' })
-      if (activeTask.current === task) setData(next)
+      if (activeTask.current === task) {
+        writeCachedAnalysis(task, revision, next)
+        setData(next)
+      }
     } catch (error) {
       if (activeTask.current === task) onError(error, setRunFailure)
     } finally {
@@ -76,8 +108,10 @@ export function useTaskAnalysis(task, revision, onError) {
 
 export function AnalysisButton({ analysis }) {
   const { data, active, run } = analysis
+  if (!data) return <span className="analysis-button analysis-button-placeholder" aria-hidden="true" />
   const label = active ? (data?.state === 'queued' ? '分析排队中' : '分析中') : data?.result ? '重新分析' : 'ChatGPT 分析'
-  return <Button type="button" size="sm" variant="outline" className="analysis-button"
+  return <Button type="button" size="sm" variant="outline" className="analysis-button analysis-button-ready"
+    data-active={active ? 'true' : undefined}
     disabled={!data?.enabled || active} onClick={run}>
     <Sparkles size={15} aria-hidden="true" />{label}
   </Button>

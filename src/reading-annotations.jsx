@@ -85,6 +85,7 @@ export default function ReadingAnnotations({ task, body, bodyVersion, panel, onE
   const path = '/tasks/' + task + '/annotations'
   const inlineInput = useRef(null)
   const scheduleSelection = useRef(null)
+  const focusTimer = useRef(null)
   const noteRanges = useRef([])
   const [notes, setNotes] = useState(null)
   const [attempt, setAttempt] = useState(0)
@@ -187,11 +188,13 @@ export default function ReadingAnnotations({ task, body, bodyVersion, panel, onE
     return () => {
       noteRanges.current = []
       registry?.delete('inbox-annotations')
+      clearTimeout(focusTimer.current)
+      registry?.delete('inbox-annotations-focus')
     }
   }, [body, bodyVersion, notes])
 
-  const inlineAnchor = inline ? draft.anchor : null
-  const fromStart = inline && draft.fromStart
+  const inlineAnchor = draft?.anchor ?? null
+  const fromStart = Boolean(draft?.fromStart)
   const virtualRef = useMemo(() => {
     if (!inlineAnchor) return null
     let range
@@ -306,6 +309,12 @@ export default function ReadingAnnotations({ task, body, bodyVersion, panel, onE
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
       })
       container.focus({ preventScroll: true })
+      const registry = window.CSS?.highlights
+      if (registry && typeof Highlight === 'function') {
+        clearTimeout(focusTimer.current)
+        registry.set('inbox-annotations-focus', new Highlight(range))
+        focusTimer.current = window.setTimeout(() => registry.delete('inbox-annotations-focus'), 1400)
+      }
     })
   }
 
@@ -314,7 +323,7 @@ export default function ReadingAnnotations({ task, body, bodyVersion, panel, onE
       <MessageSquareText size={16} aria-hidden />批注{notes?.length > 0 && `（${notes.length}）`}
     </Button>
     <span className="sr-only" role="status">{feedback}</span>
-    {inline && <Popover.Root open onOpenChange={open => { if (!open) setScreen(null) }}>
+    {draft?.anchor && <Popover.Root open={inline} onOpenChange={open => { if (!open) setScreen(null) }}>
       <Popover.Anchor virtualRef={virtualRef} />
       <Popover.Portal>
         <Popover.Content className="annotation-popover" aria-label={draft.id ? '编辑批注' : '写批注'}
