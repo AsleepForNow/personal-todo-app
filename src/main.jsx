@@ -39,7 +39,6 @@ const tabs = [
   { id: 'all', title: '全部待办', icon: Layers3 }
 ]
 const statusNames = { pending: '待处理', completed: '已完成', archived: '已归档' }
-const presetCategories = ['学习', '工作', '技术', '商业', '生活', '未分类']
 const kinds = ['阅读', '执行', '思考', '学习', '收藏', '技术']
 const planFilters = { 今天到期: 'today', 已逾期: 'overdue', 已排期: 'scheduled', 时点待确认: 'timed', 长期: 'long', 待安排: 'unplanned', 高优先级: 'important' }
 const priorityChoices = [['auto', '自动判断'], ['高', '高'], ['普通', '普通'], ['低', '低']]
@@ -54,7 +53,7 @@ const formatRelativeDate = (time) => {
   return formatDate(time)
 }
 const formatTime = (time) => time ? new Intl.DateTimeFormat('zh-Hans', { dateStyle: 'medium', timeStyle: 'short' }).format(time) : '暂无'
-const initialList = { items: [], counts: {}, categories: [], sources: [], more: false }
+const initialList = { items: [], counts: {}, sources: [], more: false }
 const markdownComponents = {
   a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
   img: ({ alt }) => alt ? <span>{alt}</span> : null
@@ -154,38 +153,30 @@ function Toast({ message, onClose }) {
   </div>
 }
 
-function TaskEditor({ open, editor, categories, onClose, save }) {
+function TaskEditor({ open, editor, onClose, save }) {
   const item = editor ?? {}
   const edit = Boolean(item.id)
   const [values, setValues] = useState(() => ({
     title: item.title ?? '', body: item.body ?? '',
-    source: item.source ?? '手动添加', category: item.category ?? '未分类',
+    source: item.source ?? '手动添加',
     kind: item.kind ?? '执行', priority: item.priority ?? '普通',
     planning: item.planning ?? '', autoPriority: item.autoPriority === undefined || Boolean(item.autoPriority)
   }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [customCategory, setCustomCategory] = useState(false)
   const assign = (key, value) => setValues((old) => ({ ...old, [key]: value }))
   const bind = (key) => ({ value: values[key], onChange: (e) => assign(key, e.target.value) })
   const [timing, setTiming] = useState(() => /^\d{4}-/.test(values.planning) ? 'date' : values.planning)
   const automaticPriority = values.autoPriority && values.priority === '普通'
-  const categoryOptions = [...new Set([...categories, item.category].filter(Boolean))]
-    .map((category) => ['category:' + category, category])
-  categoryOptions.push(['custom', '自定义分类…'])
-  function chooseCategory(value) {
-    setCustomCategory(value === 'custom')
-    assign('category', value === 'custom' ? '' : value.slice('category:'.length))
-  }
   function chooseTiming(value) {
     setTiming(value === 'auto' ? '' : value)
     assign('planning', value === 'date' ? localDay() : value === 'auto' ? '' : value)
   }
   async function submit(event) {
     event.preventDefault()
-    const clean = { ...values, category: values.category.trim(), source: values.source.trim() }
-    if (!clean.category || !clean.source) {
-      setError(!clean.category ? '请填写分类名称。' : '请填写来源。')
+    const clean = { ...values, source: values.source.trim() }
+    if (!clean.source) {
+      setError('请填写来源。')
       return
     }
     const baseline = { ...item, autoPriority: Boolean(item.autoPriority) }
@@ -195,15 +186,13 @@ function TaskEditor({ open, editor, categories, onClose, save }) {
     try { await save(item.id, payload) } catch (failure) { setError(failure.message) } finally { setBusy(false) }
   }
   return <Modal open={open} onClose={onClose} title={edit ? '编辑待办' : '新建待办'} taskDialog
-    description="分类可自定义，重要程度和完成时限默认自动判断。">
+    description="重要程度和完成时限默认自动判断。">
     <form onSubmit={submit} className="task-editor">
       <div className="task-editor-fields">
         <label className="field">标题<input className="task-editor-title" required maxLength={300} placeholder="例如：整理周会纪要" {...bind('title')} /></label>
         <label className="field">正文<textarea rows="3" maxLength={240000} placeholder="添加相关背景、链接或下一步（可选）" {...bind('body')} /></label>
         <div className="task-editor-options">
-          <EditorSelect label="分类" items={categoryOptions} value={customCategory ? 'custom' : 'category:' + values.category} onChange={chooseCategory} />
           <EditorSelect label="类型" items={kinds.map((value) => [value, value])} value={values.kind} onChange={(value) => assign('kind', value)} />
-          {customCategory && <label className="field task-editor-extra">自定义分类<input required maxLength={32} placeholder="输入分类名称" {...bind('category')} /></label>}
           <EditorSelect label="重要程度" items={priorityChoices} value={automaticPriority ? 'auto' : values.priority}
             onChange={(value) => setValues((old) => ({ ...old, priority: value === 'auto' ? '普通' : value, autoPriority: value === 'auto' }))} />
           <EditorSelect label="完成时限" items={timingChoices} value={timing || 'auto'} onChange={chooseTiming} />
@@ -312,7 +301,7 @@ function TaskRow({ item, selected, onSelect, onPrefetch, index = 0 }) {
     <span className="row-meta row-bottom">
       <span className="row-taxonomy">
         {showSource && <><span className="row-source">{item.source}</span><i /></>}
-        {item.category}<i />{item.kind}
+        {item.kind}
       </span>
       <span className="row-planning"><PlanBadges item={item} compact />{Boolean(item.starred) && <Star size={14} className="text-amber-500" fill="currentColor" aria-label="已收藏" />}</span>
     </span>
@@ -416,7 +405,7 @@ function Detail({ item, preview, loading, failure, selected, onBack, change, ope
     </div>}
     {loading && preview && <article className="reading reading-preview">
       <div className="task-title-row"><h2>{preview.title}</h2></div>
-      <div className="reading-meta"><SourcePill name={preview.source} fromGmail={preview.sourceFromGmail} /><span className="meta-tag">{preview.category}</span><span className="meta-tag">{preview.kind}</span><PlanBadges item={preview} /></div>
+      <div className="reading-meta"><SourcePill name={preview.source} fromGmail={preview.sourceFromGmail} /><span className="meta-tag">{preview.kind}</span><PlanBadges item={preview} /></div>
       <p className="received"><CalendarClock size={15} />{formatTime(preview.receivedAt)}</p>
       {preview.summary && <section className="summary"><strong>摘要</strong><p>{preview.summary}</p></section>}
       <div className="detail-skeleton" aria-label="正在加载正文">
@@ -433,7 +422,7 @@ function Detail({ item, preview, loading, failure, selected, onBack, change, ope
         <h2>{item.title}</h2>
         <AnalysisButton analysis={analysis} />
       </div>
-      <div className="reading-meta"><SourcePill name={item.source} fromGmail={item.sourceFromGmail} /><span className="meta-tag">{item.category}</span><span className="meta-tag">{item.kind}</span><PlanBadges item={item} /></div>
+      <div className="reading-meta"><SourcePill name={item.source} fromGmail={item.sourceFromGmail} /><span className="meta-tag">{item.kind}</span><PlanBadges item={item} /></div>
       <p className="received"><CalendarClock size={15} />{formatTime(item.receivedAt)}</p>
       <TaskTimeline key={item.timeline?.[0]?.id ?? item.id} taskId={item.id} steps={item.timeline}
         onSelect={openRelated} onPreview={previewRelated} />
@@ -478,7 +467,7 @@ function TaskReading({ item, readingBody, readingHtml, onReadingUpdate, fetchAtt
 function Workspace({ expire, logout }) {
   const [view, setView] = useState('pending')
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('')
+  const [kind, setKind] = useState('')
   const [source, setSource] = useState('')
   const [plan, setPlan] = useState('')
   const [offset, setOffset] = useState(0)
@@ -578,20 +567,20 @@ function Workspace({ expire, logout }) {
 
   useLayoutEffect(() => {
     if (listPanel.current) listPanel.current.scrollTop = 0
-  }, [view, query, category, source, plan, offset])
+  }, [view, query, kind, source, plan, offset])
 
   useEffect(() => {
     const control = new AbortController()
     setListLoading(true)
     setListError('')
     const timer = setTimeout(() => {
-      const parameters = new URLSearchParams({ view, q: query, category, source, plan: planFilters[plan] ?? '', offset })
+      const parameters = new URLSearchParams({ view, q: query, kind, source, plan: planFilters[plan] ?? '', offset })
       api('/tasks?' + parameters, { signal: control.signal }).then(setList)
         .catch((error) => loadError(error, setListError))
         .finally(() => { if (!control.signal.aborted) setListLoading(false) })
     }, 180)
     return () => { clearTimeout(timer); control.abort() }
-  }, [view, query, category, source, plan, offset, revision, loadError])
+  }, [view, query, kind, source, plan, offset, revision, loadError])
 
   useEffect(() => {
     if (!selected) return
@@ -768,7 +757,7 @@ function Workspace({ expire, logout }) {
   function showInInbox(item) {
     switchView('pending')
     setQuery('')
-    setCategory('')
+    setKind('')
     setSource('')
     setPlan('')
     if (item) {
@@ -840,13 +829,12 @@ function Workspace({ expire, logout }) {
 
   const tab = tabs.find((entry) => entry.id === view)
   const tabCount = list.counts[view === 'all' ? 'total' : view] ?? 0
-  const categories = [...new Set([...presetCategories, ...list.categories])]
-  const hasActiveFilters = Boolean(category || source || plan)
+  const hasActiveFilters = Boolean(kind || source || plan)
   const filtered = Boolean(query || hasActiveFilters)
   const syncTone = sync?.phase === 'error' || (sync?.attemptedAt && Date.now() - sync.attemptedAt > 20 * 60000)
     ? 'issue' : sync?.phase === 'running' || sync?.phase === 'working' || sync?.requested > sync?.handled
       ? 'busy' : sync?.phase === 'success' ? 'ok' : ''
-  const listBatch = `${view}|${query}|${category}|${source}|${plan}|${offset}`
+  const listBatch = `${view}|${query}|${kind}|${source}|${plan}|${offset}`
   const updateFilter = (setter, value) => { setter(value); setOffset(0) }
   return <div className={'shell' + (mobileDetail ? ' mobile-reading' : '')}>
     <aside className="side">
@@ -895,7 +883,7 @@ function Workspace({ expire, logout }) {
           <div className="filters-collapse" data-open={filtersOpen || hasActiveFilters ? '' : undefined}>
             <div>
               <div className="filters" role="group" aria-label="筛选待办">
-                <FilterSelect label="按分类筛选" allLabel="全部分类" items={categories} value={category} onChange={(value) => updateFilter(setCategory, value)} />
+                <FilterSelect label="按类型筛选" allLabel="全部类型" items={kinds} value={kind} onChange={(value) => updateFilter(setKind, value)} />
                 <FilterSelect label="按来源筛选" allLabel="全部来源" items={list.sources} value={source} onChange={(value) => updateFilter(setSource, value)} />
                 <FilterSelect label="按安排筛选" allLabel="全部安排" items={Object.keys(planFilters)} value={plan} onChange={(value) => updateFilter(setPlan, value)} />
               </div>
@@ -927,7 +915,7 @@ function Workspace({ expire, logout }) {
     </button>
     <Toast message={message} onClose={() => setMessage('')} />
     <SyncModal open={syncOpen} close={() => setSyncOpen(false)} sync={sync} busy={busy} request={() => mutate(async () => setSync(await api('/sync/request', { method: 'POST' })), '已提交同步请求')} />
-    {editor && <TaskEditor key={editorKey} open={editorOpen} editor={editor} categories={categories} onClose={() => setEditorOpen(false)} save={save} />}
+    {editor && <TaskEditor key={editorKey} open={editorOpen} editor={editor} onClose={() => setEditorOpen(false)} save={save} />}
     {statusNote && <StatusNoteDialog key={statusNote.key} open={statusNoteOpen} item={statusNote.item} action={statusNoteActions[statusNote.status]}
       mobileCompletion={statusNote.mobileCompletion} busy={busy} error={statusNoteError} onClose={() => { if (!busy) setStatusNoteOpen(false) }} onConfirm={confirmStatusNote} />}
     <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="删除待办" description="正文和附件会从 AI Inbox 删除，Gmail 中的原邮件仍可查看。">

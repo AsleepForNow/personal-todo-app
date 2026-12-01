@@ -1,7 +1,7 @@
 import express from 'express'
 import { realpathSync } from 'node:fs'
 import { z } from 'zod'
-import { annotation, annotationNote, cleanHtml, followUp, known, message, plainHtml, safeFilename, syncEvent, task, updateTask } from './contracts.mjs'
+import { annotation, annotationNote, cleanHtml, followUp, known, message, plainHtml, safeFilename, syncEvent, task, taskKind, updateTask } from './contracts.mjs'
 import { getSync, getTask, getTaskTimeline, listTasks, transaction } from './database.mjs'
 import { hashToken, readCookie, token, verifyPassword, verifySignature } from './security.mjs'
 import { registerWorkspaceLogin } from './workspace-sso.mjs'
@@ -25,6 +25,7 @@ const list = z.object({
   view: z.enum(['pending', 'completed', 'archived', 'starred', 'all']).default('pending'),
   q: z.string().trim().max(150).default(''),
   category: z.string().max(32).default(''),
+  kind: taskKind.or(z.literal('')).default(''),
   source: z.string().max(80).default(''),
   plan: z.enum(['', 'today', 'overdue', 'scheduled', 'timed', 'long', 'unplanned', 'important']).default(''),
   offset: z.coerce.number().int().min(0).max(1000000).default(0)
@@ -232,8 +233,8 @@ export function createApp({ db, secret, origin, passwordHash, dist, trustProxy =
   })
 
   app.get('/api/tasks', (req, res) => {
-    const { view, q, category, source, plan, offset } = parse(list, req.query)
-    res.json(listTasks(db, { view, query: q, category, source, plan, offset }))
+    const { view, q, category, kind, source, plan, offset } = parse(list, req.query)
+    res.json(listTasks(db, { view, query: q, category, kind, source, plan, offset }))
   })
   app.post('/api/tasks', (req, res) => {
     const item = parse(task, req.body)

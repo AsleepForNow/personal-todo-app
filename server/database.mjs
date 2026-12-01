@@ -116,7 +116,7 @@ export function getSync(db) {
   return db.prepare('SELECT requested, handled, phase, error, attempted_at AS attemptedAt, last_success AS lastSuccess, requested_at AS requestedAt FROM sync_state WHERE id=1').get()
 }
 
-export function listTasks(db, { view, query, category, source, plan, offset }) {
+export function listTasks(db, { view, query, category, kind, source, plan, offset }) {
   const filters = [visibleTask]
   const values = []
   if (view === 'starred') filters.push('starred=1')
@@ -131,6 +131,10 @@ export function listTasks(db, { view, query, category, source, plan, offset }) {
   if (category) {
     filters.push('category=?')
     values.push(category)
+  }
+  if (kind) {
+    filters.push('kind=?')
+    values.push(kind)
   }
   if (source) {
     filters.push('(' + displaySource + ')=?')

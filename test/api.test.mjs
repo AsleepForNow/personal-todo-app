@@ -214,6 +214,26 @@ test('importance and timing filters honor overrides and completion notes preserv
   assert.equal((await owner('/tasks/' + withoutNote.id, 'DELETE')).status, 204)
 })
 
+test('type filtering composes with existing filters and leaves category data intact', async () => {
+  const title = '类型筛选验收'
+  const reading = await (await owner('/tasks', 'POST', { title, category: '旧分组', kind: '阅读' })).json()
+  const action = await (await owner('/tasks', 'POST', { title, kind: '执行' })).json()
+  const completed = await (await owner('/tasks', 'POST', { title, kind: '阅读' })).json()
+  await owner('/tasks/' + completed.id, 'PATCH', { status: 'completed' })
+  const path = '/tasks?' + new URLSearchParams({ q: title, view: 'pending', kind: '阅读' })
+  const result = await (await owner(path)).json()
+  assert.deepEqual(result.items.map(item => item.id), [reading.id])
+  assert.equal(result.items[0].category, '旧分组')
+  assert.equal((await owner('/tasks?kind=unknown')).status, 400)
+
+  await owner('/tasks/' + reading.id, 'PATCH', { kind: '执行' })
+  const edited = await (await owner('/tasks/' + reading.id)).json()
+  assert.equal(edited.kind, '执行')
+  assert.equal(edited.category, '旧分组')
+  assert.deepEqual((await (await owner(path)).json()).items, [])
+  for (const item of [reading, action, completed]) await owner('/tasks/' + item.id, 'DELETE')
+})
+
 test('completing and creating a follow-up keeps the progress and one linked successor', async () => {
   const parent = await (await owner('/tasks', 'POST', {
     title: '研究资料', category: '学习', kind: '执行', planning: '2026-11-23'

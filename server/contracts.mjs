@@ -8,6 +8,7 @@ export const MAX_FILES = 8
 export const ERROR_CODES = ['gmail_request', 'server_request', 'invalid_message', 'sync_failed']
 const bounded = (length) => z.string().trim().max(length)
 const category = bounded(32).min(1)
+export const taskKind = z.enum(['阅读', '执行', '思考', '学习', '收藏', '技术'])
 const id = z.string().regex(/^[a-fA-F0-9]{1,40}$/)
 const bytes = z.string().max(Math.ceil(MAX_FILE / 3) * 4)
   .refine((value) => {
@@ -22,7 +23,7 @@ const taskFields = {
   summary: bounded(2000),
   source: bounded(80).min(1),
   category,
-  kind: z.enum(['阅读', '执行', '思考', '学习', '收藏', '技术']),
+  kind: taskKind,
   priority: z.enum(['高', '普通', '低'])
 }
 const initialTaskFields = {
