@@ -1,0 +1,19 @@
+services:
+  app:
+    stop_grace_period: 65s
+    environment:
+      SIWC_DATA_DIR: /app/auth
+      SIWC_KEY_PATH: /run/ai-inbox-reader/key
+    volumes:
+      - type: bind
+        source: /data/ai-inbox/siwc/profiles
+        target: /app/auth
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /run/ai-inbox-reader/key
+        target: /run/ai-inbox-reader/key
+        read_only: true
+        bind:
+          create_host_path: false
+

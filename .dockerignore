@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+node_modules
+dist
+data
+.clasp.json
+test
+deploy
+gas
+*.sqlite*

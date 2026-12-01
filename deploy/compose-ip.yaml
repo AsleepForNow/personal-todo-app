@@ -1,0 +1,42 @@
+name: ai-inbox
+services:
+  app:
+    image: public.ecr.aws/docker/library/node@sha256:e0e989b967dacc279681ed81774b2ce9eeebbb0efb8e0c427573235bebf1eda1
+    init: true
+    network_mode: host
+    working_dir: /app
+    command: ["node", "index.cjs"]
+    user: "62454:62454"
+    environment:
+      NODE_ENV: production
+      INBOX_HOST: 127.0.0.1
+      INBOX_PORT: "13742"
+      INBOX_PATH_PREFIX: /ai-inbox
+      INBOX_DB_PATH: /app/data/inbox.sqlite
+      INBOX_TRUST_PROXY: "1"
+      INBOX_ORIGIN: ${INBOX_ORIGIN:?Set INBOX_ORIGIN in the deployment environment}
+      INBOX_PASSWORD_HASH: ${INBOX_PASSWORD_HASH:?Set INBOX_PASSWORD_HASH in the deployment environment}
+      INBOX_GAS_SECRET: ${INBOX_GAS_SECRET:?Set INBOX_GAS_SECRET in the deployment environment}
+    volumes:
+      - type: bind
+        source: ./app
+        target: /app
+        read_only: true
+      - type: bind
+        source: /var/lib/ai-inbox-data
+        target: /app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 320m
+    pids_limit: 96
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:13742/api/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+    restart: unless-stopped

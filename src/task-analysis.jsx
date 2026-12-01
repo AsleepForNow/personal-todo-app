@@ -1,0 +1,130 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Sparkles } from 'lucide-react'
+import { api } from './api.js'
+import { Button } from './components/ui/button.jsx'
+
+const errors = {
+  analysis_authorization: 'ChatGPT 订阅授权需要更新。',
+  analysis_limit: 'ChatGPT 订阅额度暂不可用。请稍后重试。',
+  analysis_model: '当前订阅无法使用 GPT‑6.2 Sol · xhigh。',
+  analysis_length: '待办材料超过当前模型可处理的长度。',
+  analysis_interrupted: '分析中断或超时，可以重新分析。',
+  analysis_invalid: 'ChatGPT 返回的结果格式有误，可以重新分析。',
+  analysis_failed: '分析暂时失败，可以重新分析。'
+}
+
+const pending = data => data?.state === 'queued' || data?.state === 'running'
+const dateFormat = new Intl.DateTimeFormat('zh-Hans', { dateStyle: 'medium', timeStyle: 'short' })
+
+export function useTaskAnalysis(task, revision, onError) {
+  const [data, setData] = useState(null)
+  const [loadFailure, setLoadFailure] = useState('')
+  const [runFailure, setRunFailure] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [stateTask, setStateTask] = useState(task)
+  const activeTask = useRef(task)
+  useLayoutEffect(() => {
+    activeTask.current = task
+    return () => { activeTask.current = null }
+  }, [task])
+  if (stateTask !== task) {
+    setStateTask(task)
+    setData(null)
+    setLoadFailure('')
+    setRunFailure('')
+    setSubmitting(false)
+  }
+  const path = task ? '/tasks/' + task + '/analysis' : ''
+  useEffect(() => {
+    if (!path || submitting) return
+    const control = new AbortController()
+    let timer
+    async function load() {
+      try {
+        const next = await api(path, { signal: control.signal })
+        if (control.signal.aborted || activeTask.current !== task) return
+        setData(next)
+        setLoadFailure('')
+        if (pending(next)) setRunFailure('')
+        timer = setTimeout(load, pending(next) ? 2000 : 15000)
+      } catch (error) {
+        if (control.signal.aborted || activeTask.current !== task) return
+        onError(error, setLoadFailure)
+        if (error.status !== 401 && error.status !== 404) timer = setTimeout(load, 10000)
+      }
+    }
+    void load()
+    return () => { control.abort(); clearTimeout(timer) }
+  }, [path, revision, submitting, onError, task])
+
+  async function run() {
+    if (!data?.enabled || submitting || pending(data)) return
+    setRunFailure('')
+    setSubmitting(true)
+    try {
+      const next = await api(path, { method: 'POST' })
+      if (activeTask.current === task) setData(next)
+    } catch (error) {
+      if (activeTask.current === task) onError(error, setRunFailure)
+    } finally {
+      if (activeTask.current === task) setSubmitting(false)
+    }
+  }
+
+  return { data, active: submitting || pending(data), failure: runFailure || loadFailure, run }
+}
+
+export function AnalysisButton({ analysis }) {
+  const { data, active, run } = analysis
+  const label = active ? (data?.state === 'queued' ? '分析排队中' : '分析中') : data?.result ? '重新分析' : 'ChatGPT 分析'
+  return <Button type="button" size="sm" variant="outline" className="analysis-button"
+    disabled={!data?.enabled || active} onClick={run}>
+    <Sparkles size={15} aria-hidden="true" />{label}
+  </Button>
+}
+
+function AnalysisList({ title, items, ordered = false }) {
+  if (!items.length) return null
+  const List = ordered ? 'ol' : 'ul'
+  return <section className="analysis-list">
+    <h4>{title}</h4>
+    <List>{items.map((item, index) => <li key={index}>{item}</li>)}</List>
+  </section>
+}
+
+export function AnalysisResult({ analysis }) {
+  const { data, active, failure } = analysis
+  const result = data?.result
+  const error = failure || errors[data?.error]
+  if (!result && !active && !error && data?.enabled !== false) return null
+
+  const evidence = result?.evidence.map(({ detail, sources }) => <div>
+    <div>{detail}</div>
+    <small className="analysis-sources">{sources.join('、')}</small>
+  </div>)
+  return <section className="analysis-result" id="task-analysis-result" aria-labelledby="task-analysis-title">
+    <div className="analysis-title">
+      <h3 id="task-analysis-title">调查结果</h3>
+      {result && <small>GPT‑6.2 Sol · {result.effort} · {dateFormat.format(result.completedAt)}</small>}
+    </div>
+    {active && <p className="analysis-status" role="status">
+      {data?.state === 'queued' ? '已排队，可以离开页面。' : '正在分析，可以离开页面。'}
+    </p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {data?.enabled === false && <p className="muted">ChatGPT 订阅连接暂不可用。</p>}
+    {result && <>
+      {result.timeline && <p className="analysis-coverage">覆盖 {result.timeline.count} 步 · 聚焦第 {result.timeline.position} 步</p>}
+      {result.stale && <p className="notice">时间线或材料已更新，可以重新分析。</p>}
+      <h4 className="analysis-conclusion-heading">结论</h4>
+      <p className="analysis-conclusion">{result.conclusion}</p>
+      <AnalysisList title="依据" items={evidence} />
+      <AnalysisList title="待核实" items={result.questions} />
+      <AnalysisList title="建议的下一步" items={result.nextSteps} ordered />
+      {Boolean(result.read.length || result.unread.length) && <details className="analysis-materials">
+        <summary>材料覆盖范围</summary>
+        <AnalysisList title="已纳入的附件" items={result.read.map(item => item.label + (item.partial ? '（部分文本）' : ''))} />
+        <AnalysisList title="未纳入的材料" items={result.unread.map(item => item.label + ' · ' + item.reason)} />
+      </details>}
+    </>}
+  </section>
+}

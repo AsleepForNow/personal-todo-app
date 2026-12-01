@@ -1,0 +1,15 @@
+server {
+    listen 80;
+    server_name INBOX_HOSTNAME;
+    access_log off;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/ai-inbox/acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 308 https://INBOX_HOSTNAME$request_uri;
+    }
+}

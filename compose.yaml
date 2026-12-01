@@ -1,0 +1,32 @@
+name: ai-inbox
+services:
+  app:
+    image: ai-inbox:local
+    build: .
+    init: true
+    environment:
+      INBOX_ORIGIN: ${INBOX_ORIGIN:?Set INBOX_ORIGIN in .env}
+      INBOX_PASSWORD_HASH: ${INBOX_PASSWORD_HASH:?Set INBOX_PASSWORD_HASH in .env}
+      INBOX_GAS_SECRET: ${INBOX_GAS_SECRET:?Set INBOX_GAS_SECRET in .env}
+      INBOX_TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:13742:4173"
+    volumes:
+      - inbox-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 320m
+    pids_limit: 96
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/api/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+    restart: unless-stopped
+volumes:
+  inbox-data:

@@ -1,0 +1,2 @@
+OpenAI sign-in-with-chatgpt-devkit commit 0a36fefeb913055c8c7a1a29b63d82b96b2e841a, packages/local.
+AI Inbox changes: forward an optional reasoning effort and return the effective model and effort from completed responses.

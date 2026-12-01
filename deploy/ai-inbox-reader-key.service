@@ -1,0 +1,17 @@
+[Unit]
+Description=Unseal AI Inbox's encrypted ChatGPT credential key
+After=local-fs.target
+Before=docker.service
+RequiresMountsFor=/data/ai-inbox/siwc
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=ai-inbox-reader
+RuntimeDirectoryMode=0700
+LoadCredentialEncrypted=reader.key:/data/ai-inbox/siwc/reader.key.cred
+ExecStart=/usr/bin/install -o 62454 -g 62454 -m 0400 %d/reader.key /run/ai-inbox-reader/key
+
+[Install]
+WantedBy=multi-user.target
+

@@ -1,0 +1,48 @@
+name: ai-inbox-instabox
+services:
+  app:
+    image: public.ecr.aws/docker/library/node@sha256:e0e989b967dacc279681ed81774b2ce9eeebbb0efb8e0c427573235bebf1eda1
+    init: true
+    working_dir: /app
+    command: ["node", "index.cjs"]
+    user: "62454:62454"
+    environment:
+      NODE_ENV: production
+      INBOX_HOST: 0.0.0.0
+      INBOX_PORT: "4173"
+      INBOX_PATH_PREFIX: /ai-inbox
+      INBOX_DB_PATH: /app/data/inbox.sqlite
+      INBOX_TRUST_PROXY: "1"
+      INBOX_ORIGIN: ${INBOX_ORIGIN:?Set the public HTTPS origin}
+      INBOX_PASSWORD_HASH: ${INBOX_PASSWORD_HASH:?Set the login password hash}
+      INBOX_GAS_SECRET: ${INBOX_GAS_SECRET:?Set the Gmail signature key}
+    volumes:
+      - ./app:/app:ro
+      - ${INBOX_DATA_DIR:-/data/ai-inbox/data}:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 320m
+    pids_limit: 96
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4173/api/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 25s
+      timeout: 4s
+      retries: 3
+    restart: unless-stopped
+
+  edge:
+    image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    depends_on: [app]
+    ports:
+      - "${INBOX_BIND:-127.0.0.1}:${INBOX_EDGE_PORT:-13745}:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ai-inbox/api/healthz"]
+      interval: 30s
+      timeout: 4s
+    restart: unless-stopped
+
