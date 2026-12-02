@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,6 +10,7 @@ import { getTask, listTasks, openDatabase } from '../server/database.mjs'
 import { localDay, suggestSchedule } from '../server/planning.mjs'
 import { hashPassword, sign, token } from '../server/security.mjs'
 import { startTaskAnalysis } from '../server/task-analysis.mjs'
+import { readInvestigation, syncInvestigation } from '../server/investigations.mjs'
 
 const origin = 'https://inbox.example.test'
 const secret = token()
@@ -358,6 +360,7 @@ test('task analysis reads the whole linked timeline and preserves the last succe
   assert.equal(calls, 1)
   assert.equal(success.stale, false)
   assert.equal(success.effort, 'xhigh')
+  assert.match(success.investigationId, /^INV-[a-f0-9]{24}$/)
   assert.equal(success.evidence.length, 1)
   assert.deepEqual(success.timeline, { count: 4, position: 3 })
   assert.deepEqual(success.evidence[0].sources, ['第 2 步 · ' + parent.title, '第 3 步 · 当前待办 · 明细.csv'])
@@ -381,6 +384,50 @@ test('task analysis reads the whole linked timeline and preserves the last succe
   assert.equal((await owner('/tasks/' + unrelated.id, 'DELETE')).status, 204)
   assert.equal((await owner('/tasks/' + parent.id, 'DELETE')).status, 204)
   assert.equal((await owner('/tasks/' + oldest.id, 'DELETE')).status, 204)
+})
+
+test('investigation IDs backfill and the authorized server command shares versioned updates with the report', async () => {
+  const first = await (await owner('/tasks', 'POST', { title: '调查素材', body: '先核对合成测试材料。' })).json()
+  const second = await (await owner('/tasks/' + first.id + '/follow-up', 'POST', { title: '调查验收' })).json()
+  const path = '/tasks/' + second.id + '/analysis'
+  const report = { conclusion: '模型给出的原结论', evidence: [], questions: [], nextSteps: [], read: [], unread: [] }
+  const completedAt = Date.now()
+  db.prepare(`INSERT INTO task_analysis(task_id,state,queued_at,completed_at,report)
+    VALUES (?,'succeeded',?,?,?)`).run(second.id, completedAt, completedAt, JSON.stringify(report))
+  const dbPath = join(directory, 'inbox.sqlite')
+  openDatabase(dbPath).close()
+  const initial = (await (await owner(path)).json()).result
+  const id = initial.investigationId
+  assert.match(id, /^INV-[a-f0-9]{24}$/)
+  assert.equal((await request('/api' + path)).status, 401)
+  assert.equal(initial.discussion, null)
+  const run = (command, input) => spawnSync(process.execPath, ['server/index.mjs', 'investigation', command, id], {
+    env: { ...process.env, INBOX_DB_PATH: dbPath }, encoding: 'utf8', input: input === undefined ? undefined : JSON.stringify(input)
+  })
+  const read = run('read')
+  assert.equal(read.status, 0, read.stderr)
+  const context = JSON.parse(read.stdout)
+  assert.equal(context.report.conclusion, report.conclusion)
+  assert.deepEqual(context.context.tasks.map(task => task.title), [first.title, second.title])
+  const update = { baseVersion: context.version, summary: '讨论后明确了验收条件。', conclusion: '按新条件验收。', nextSteps: ['运行一次验收'] }
+  const sync = run('sync', update)
+  assert.equal(sync.status, 0, sync.stderr)
+  const updated = (await (await owner(path)).json()).result
+  assert.equal(updated.conclusion, report.conclusion)
+  assert.equal(updated.discussion.conclusion, update.conclusion)
+  assert.throws(() => syncInvestigation(db, id, update), { code: 'investigation_changed' })
+
+  await owner('/tasks/' + first.id, 'PATCH', { body: '验收条件又一次变更。' })
+  assert.throws(() => syncInvestigation(db, id, { ...update, baseVersion: JSON.parse(sync.stdout).version }), { code: 'investigation_changed' })
+  const refresh = readInvestigation(db, id)
+  syncInvestigation(db, id, { ...update, baseVersion: refresh.version, conclusion: '更新后的结论。' })
+  assert.equal(readInvestigation(db, id).discussion.length, 2)
+  openDatabase(dbPath).close()
+  assert.equal((await (await owner(path)).json()).result.investigationId, id)
+  assert.equal((await owner('/tasks/' + second.id, 'DELETE')).status, 204)
+  assert.throws(() => readInvestigation(db, id), { code: 'investigation_not_found' })
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM investigation_updates WHERE task_id=?').get(second.id).count, 0)
+  await owner('/tasks/' + first.id, 'DELETE')
 })
 
 test('long timeline analysis sends every body segment and merges the chronological digests', async (t) => {

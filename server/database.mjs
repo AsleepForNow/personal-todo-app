@@ -12,9 +12,13 @@ const taskColumns = 'id, title, summary, ' + displaySource + ' AS source, (' + g
 const taskDetail = taskColumns + ', body, sender, gmail_id AS gmailId, gmail_thread_id AS gmailThreadId, original_subject AS originalSubject, html, format, skipped_attachments AS skippedAttachments, truncated, completion_note AS completionNote, archive_note AS archiveNote, completed_at AS completedAt, follow_up_of AS followUpOf'
 const visibleTask = 'deleted_at IS NULL AND duplicate_of IS NULL'
 
-export function openDatabase(path) {
-  const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000;')
+export function openDatabase(path, { existing = false, readOnly = false } = {}) {
+  const db = new DatabaseSync(path, { readOnly })
+  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000;')
+  db.function('inbox_schedule', { deterministic: true }, suggestSchedule)
+  db.function('inbox_priority', { deterministic: true }, effectivePriority)
+  if (existing) return db
+  db.exec('PRAGMA journal_mode=WAL;')
   db.exec(
     'CREATE TABLE IF NOT EXISTS tasks (' +
     ' id INTEGER PRIMARY KEY, gmail_id TEXT UNIQUE, gmail_thread_id TEXT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT \'\',' +
@@ -58,8 +62,19 @@ export function openDatabase(path) {
   if (!columns.includes('mail_version')) db.exec('ALTER TABLE tasks ADD COLUMN mail_version TEXT')
   db.exec(`CREATE INDEX IF NOT EXISTS tasks_related_mail ON tasks(duplicate_of) WHERE duplicate_of IS NOT NULL;
     CREATE INDEX IF NOT EXISTS tasks_mail_received ON tasks(received_at) WHERE gmail_id IS NOT NULL;`)
-  db.function('inbox_schedule', { deterministic: true }, suggestSchedule)
-  db.function('inbox_priority', { deterministic: true }, effectivePriority)
+  transaction(db, () => {
+    if (!db.prepare('PRAGMA table_info(task_analysis)').all().some(column => column.name === 'investigation_id')) {
+      db.exec('ALTER TABLE task_analysis ADD COLUMN investigation_id TEXT')
+    }
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS task_analysis_investigation ON task_analysis(investigation_id);
+      CREATE TABLE IF NOT EXISTS investigation_updates (
+        id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES task_analysis(task_id) ON DELETE CASCADE,
+        report_completed_at INTEGER NOT NULL, content TEXT NOT NULL, synced_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS investigation_updates_task ON investigation_updates(task_id, id DESC);
+      UPDATE task_analysis SET investigation_id='INV-' || lower(hex(randomblob(12)))
+        WHERE investigation_id IS NULL AND report IS NOT NULL;`)
+  })
   installReadingTables(db)
   return db
 }

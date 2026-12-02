@@ -37,6 +37,12 @@ pnpm start
 
 网页“请求同步”会排队，由下一次 Google 定时触发器处理。Apps Script 编辑器的 syncNow 可立即执行。首次默认回补 30 天，其后从已保存的 Gmail 历史游标追赶。登录后可以查看同步成功时间、失败的类别和等待状态。
 
+## 继续讨论调查结果
+
+从待办的「调查结果」复制调查 ID，和你想追问的问题一起发给有部署访问权限的 Codex。它可以读到完整接续时间线、可读取的附件、模型报告和已同步的讨论，再将讨论结论和下一步写回报告。打开的详情页会自动更新。重新分析沿用同一个 ID，讨论历史继续可查。
+
+部署维护者可以在应用主机上，使用有权访问 SQLite 的服务账号运行 `node server/index.mjs investigation read INV-…`。打包部署时将入口替换为 `index.cjs`，并设置 `INBOX_DB_PATH` 指向该实例的数据库。读命令以 JSON 返回 `context`、`report`、`discussion` 和 `version`。用 `investigation sync INV-…` 从标准输入提交 JSON，字段为 `baseVersion`（读取时的 `version`）、`summary`、`conclusion`、`nextSteps`（字符串数组）。遇到 `investigation_changed` 时重新读取合并，再同步。调查 ID 需要配合既有服务器权限使用。
+
 ## 数据处理
 
 - Gmail 邮件 ID 在 SQLite 中唯一。重复投递不会覆盖已完成、已归档或已编辑的待办。网页删除待办时保留 ID 用于去重，正文、标题、来源和附件从在线记录移除。

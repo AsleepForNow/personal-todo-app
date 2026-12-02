@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getTask } from './database.mjs'
 import { analysisMaterials, analysisSnapshot } from './task-analysis-context.mjs'
+import { latestInvestigationUpdate } from './investigations.mjs'
 
 export const analysisModel = 'gpt-6.2-sol'
 export const analysisEffort = 'xhigh'
@@ -101,10 +102,12 @@ async function analyzeTimeline(context, request) {
 }
 
 export function taskAnalysisStatus(db, task, enabled) {
-  const row = db.prepare('SELECT state,error,report,completed_at AS completedAt,input_hash AS inputHash FROM task_analysis WHERE task_id=?').get(task.id)
+  const row = db.prepare(`SELECT state,error,report,completed_at AS completedAt,input_hash AS inputHash,
+    investigation_id AS investigationId FROM task_analysis WHERE task_id=?`).get(task.id)
   return {
     enabled, state: row?.state ?? 'idle', error: row?.error ?? null,
-    result: row?.report ? { ...JSON.parse(row.report), completedAt: row.completedAt,
+    result: row?.report ? { ...JSON.parse(row.report), completedAt: row.completedAt, investigationId: row.investigationId,
+      discussion: latestInvestigationUpdate(db, task.id),
       stale: analysisSnapshot(db, task).hash !== row.inputHash } : null
   }
 }
@@ -150,7 +153,8 @@ export function startTaskAnalysis(db, { client, interval = 2000 } = {}) {
   )
   const renew = db.prepare("UPDATE task_analysis SET started_at=? WHERE task_id=? AND state='running' AND started_at=?")
   const complete = db.prepare(
-    "UPDATE task_analysis SET state='succeeded',report=?,input_hash=?,completed_at=?,error=NULL " +
+    "UPDATE task_analysis SET state='succeeded',report=?,input_hash=?,completed_at=max(?,coalesce(completed_at,0)+1),error=NULL, " +
+    "investigation_id=coalesce(investigation_id,'INV-' || lower(hex(randomblob(12)))) " +
     "WHERE task_id=? AND state='running' AND started_at=?"
   )
   const fail = db.prepare("UPDATE task_analysis SET state='failed',error=? WHERE task_id=? AND state='running' AND started_at=?")

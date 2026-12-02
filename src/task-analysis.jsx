@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import { Check, Copy, Sparkles } from 'lucide-react'
 import { api } from './api.js'
 import { Button } from './components/ui/button.jsx'
 
@@ -66,8 +66,10 @@ export function useTaskAnalysis(task, revision, onError) {
   useEffect(() => {
     if (!path || submitting) return
     const control = new AbortController()
-    let timer
+    let timer, loading = false
     async function load() {
+      if (loading) return
+      loading = true
       try {
         const next = await api(path, { signal: control.signal })
         if (control.signal.aborted || activeTask.current !== task) return
@@ -75,15 +77,28 @@ export function useTaskAnalysis(task, revision, onError) {
         setData(next)
         setLoadFailure('')
         if (pending(next)) setRunFailure('')
-        timer = setTimeout(load, pending(next) ? 2000 : 15000)
+        const watchingReport = next.result?.investigationId && !document.hidden
+        timer = setTimeout(load, pending(next) || watchingReport ? 2000 : 15000)
       } catch (error) {
         if (control.signal.aborted || activeTask.current !== task) return
         onError(error, setLoadFailure)
         if (error.status !== 401 && error.status !== 404) timer = setTimeout(load, 10000)
+      } finally {
+        loading = false
       }
     }
+    function refreshOnReturn() {
+      if (document.hidden) return
+      clearTimeout(timer)
+      void load()
+    }
     void load()
-    return () => { control.abort(); clearTimeout(timer) }
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    return () => {
+      control.abort()
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refreshOnReturn)
+    }
   }, [path, revision, submitting, onError, task])
 
   async function run() {
@@ -126,6 +141,43 @@ function AnalysisList({ title, items, ordered = false }) {
   </section>
 }
 
+function InvestigationReference({ id }) {
+  const [status, setStatus] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id)
+      setStatus('已复制')
+    } catch {
+      setStatus('请选中 ID 手动复制')
+    }
+  }
+  return <div className="investigation-reference">
+    <span>调查 ID</span>
+    <code>{id}</code>
+    <Button type="button" size="sm" variant="outline" onClick={copy} aria-label="复制调查 ID">
+      {status === '已复制' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      {status === '已复制' ? '已复制' : '复制'}
+    </Button>
+    <span className={status === '请选中 ID 手动复制' ? '' : 'sr-only'} role="status">{status}</span>
+  </div>
+}
+
+function DiscussionUpdate({ discussion, reportCompletedAt }) {
+  return <section className="investigation-update" aria-label="讨论同步">
+    <div className="analysis-title">
+      <h4>讨论同步</h4>
+      <small role="status">{dateFormat.format(discussion.syncedAt)}</small>
+    </div>
+    {discussion.reportCompletedAt !== reportCompletedAt && <p className="analysis-coverage">这次讨论基于上一版模型分析。</p>}
+    <p className="analysis-conclusion">{discussion.conclusion}</p>
+    <AnalysisList title="下一步" items={discussion.nextSteps} ordered />
+    <details className="analysis-materials">
+      <summary>讨论要点</summary>
+      <p className="analysis-conclusion">{discussion.summary}</p>
+    </details>
+  </section>
+}
+
 export function AnalysisResult({ analysis }) {
   const { data, active, failure } = analysis
   const result = data?.result
@@ -148,8 +200,10 @@ export function AnalysisResult({ analysis }) {
     {data?.enabled === false && <p className="muted">ChatGPT 订阅连接暂不可用。</p>}
     {result && <>
       {result.timeline && <p className="analysis-coverage">覆盖 {result.timeline.count} 步 · 聚焦第 {result.timeline.position} 步</p>}
+      {result.investigationId && <InvestigationReference key={result.investigationId} id={result.investigationId} />}
       {result.stale && <p className="notice">时间线或材料已更新，可以重新分析。</p>}
-      <h4 className="analysis-conclusion-heading">结论</h4>
+      {result.discussion && <DiscussionUpdate discussion={result.discussion} reportCompletedAt={result.completedAt} />}
+      <h4 className="analysis-conclusion-heading">{result.discussion ? '模型分析结论' : '结论'}</h4>
       <p className="analysis-conclusion">{result.conclusion}</p>
       <AnalysisList title="依据" items={evidence} />
       <AnalysisList title="待核实" items={result.questions} />
