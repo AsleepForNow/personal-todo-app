@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Check, Copy, Sparkles } from 'lucide-react'
+import { Check, Copy, MessageCircle, Sparkles } from 'lucide-react'
 import { api } from './api.js'
 import { Button } from './components/ui/button.jsx'
 
@@ -143,22 +143,32 @@ function AnalysisList({ title, items, ordered = false }) {
 
 function InvestigationReference({ id }) {
   const [status, setStatus] = useState('')
+  const prompt = `基于调查 ID ${id}，与我进行进一步的讨论。请先调用「AI Inbox 调查助手」插件的 read_investigation 工具，读取原报告、接续时间线和已同步的讨论，再与我讨论。`
+  const phone = navigator.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent)
+
   async function copy() {
     try {
-      await navigator.clipboard.writeText(id)
+      await navigator.clipboard.writeText(prompt)
       setStatus('已复制')
     } catch {
-      setStatus('请选中 ID 手动复制')
+      setStatus('请手动复制提示词')
     }
   }
+
   return <div className="investigation-reference">
     <span>调查 ID</span>
     <code>{id}</code>
-    <Button type="button" size="sm" variant="outline" onClick={copy} aria-label="复制调查 ID">
+    {phone ? <Button asChild size="sm" variant="outline">
+      <a href={'https://chatgpt.com/?' + new URLSearchParams({ prompt })}>
+        <MessageCircle size={14} aria-hidden="true" />与GPT讨论
+      </a>
+    </Button> : <Button type="button" size="sm" variant="outline" onClick={copy}>
       {status === '已复制' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-      {status === '已复制' ? '已复制' : '复制'}
-    </Button>
-    <span className={status === '请选中 ID 手动复制' ? '' : 'sr-only'} role="status">{status}</span>
+      {status === '已复制' ? '已复制' : '复制提示词'}
+    </Button>}
+    <span className="sr-only" role="status">{status}</span>
+    {status === '请手动复制提示词' && <textarea className="investigation-prompt" rows={3}
+      aria-label="手动复制提示词" readOnly value={prompt} onFocus={event => event.currentTarget.select()} />}
   </div>
 }
 

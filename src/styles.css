@@ -373,6 +373,7 @@ kbd { white-space: nowrap; border: 1px solid var(--hairline); background: var(--
 .investigation-reference { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-block: 10px; color: var(--muted); font-size: 12px; }
 .investigation-reference code { user-select: all; font-size: 11px; color: var(--control-ink); }
 .investigation-reference .ui-button { min-height: 28px; height: auto; font-size: 12px; }
+.investigation-prompt { width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .investigation-update { margin-block: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .investigation-update h4 { font-size: 14px; font-weight: 700; }
 .analysis-status, .analysis-result > .error, .analysis-result > .notice { margin-block: 8px; }
