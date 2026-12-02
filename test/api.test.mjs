@@ -8,13 +8,14 @@ import { join } from 'node:path'
 import { createApp } from '../server/app.mjs'
 import { getTask, listTasks, openDatabase } from '../server/database.mjs'
 import { localDay, suggestSchedule } from '../server/planning.mjs'
-import { hashPassword, sign, token } from '../server/security.mjs'
+import { hashPassword, hashToken, sign, token } from '../server/security.mjs'
 import { startTaskAnalysis } from '../server/task-analysis.mjs'
 import { readInvestigation, syncInvestigation } from '../server/investigations.mjs'
 
 const origin = 'https://inbox.example.test'
 const secret = token()
 const password = token()
+const bridgeToken = token()
 let db, server, base, directory, cookie
 const fixture = {
   gmailId: '1a2b', subject: '周会待办事项合成测试', title: '阅读清单', source: 'ChatGPT',
@@ -27,7 +28,8 @@ const fixture = {
 before(async () => {
   directory = mkdtempSync(join(tmpdir(), 'ai-inbox-tests-'))
   db = openDatabase(join(directory, 'inbox.sqlite'))
-  server = createApp({ db, secret, origin, passwordHash: await hashPassword(password), analysisEnabled: true }).listen(0, '127.0.0.1')
+  server = createApp({ db, secret, origin, passwordHash: await hashPassword(password), analysisEnabled: true,
+    investigationTokenHash: hashToken(bridgeToken) }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   base = 'http://127.0.0.1:' + server.address().port
   const result = await request('/api/login', { method: 'POST', data: { password }, origin })
@@ -419,9 +421,31 @@ test('investigation IDs backfill and the authorized server command shares versio
 
   await owner('/tasks/' + first.id, 'PATCH', { body: '验收条件又一次变更。' })
   assert.throws(() => syncInvestigation(db, id, { ...update, baseVersion: JSON.parse(sync.stdout).version }), { code: 'investigation_changed' })
-  const refresh = readInvestigation(db, id)
-  syncInvestigation(db, id, { ...update, baseVersion: refresh.version, conclusion: '更新后的结论。' })
+  const bridgePath = '/api/chat-investigations'
+  const bridgeHeaders = { Authorization: 'Bearer ' + bridgeToken }
+  const bridge = data => request(bridgePath, { method: 'POST', headers: bridgeHeaders, data })
+  assert.equal((await request(bridgePath, { method: 'POST', origin, cookie, data: { action: 'read', id } })).status, 401)
+  assert.equal((await request('/api/tasks', { headers: bridgeHeaders })).status, 401)
+  const refresh = await (await bridge({ action: 'read', id })).json()
+  assert.equal(refresh.data.context.tasks.length, 2)
+  assert.equal(refresh.data.discussion[0].conclusion, update.conclusion)
+  assert.equal((await bridge({ action: 'sync', id, update })).status, 409)
+  const synced = await bridge({ action: 'sync', id, update: { ...update, baseVersion: refresh.version, conclusion: '更新后的结论。' } })
+  assert.equal(synced.status, 200)
   assert.equal(readInvestigation(db, id).discussion.length, 2)
+  assert.equal((await (await owner(path)).json()).result.discussion.conclusion, '更新后的结论。')
+
+  const longBody = '材料页🙂'.repeat(6200)
+  assert.equal((await owner('/tasks/' + first.id, 'PATCH', { body: longBody })).status, 200)
+  const overview = await (await bridge({ action: 'read', id })).json()
+  assert.ok(overview.sections.includes('timeline'))
+  let offset = 0, parts = ''
+  do {
+    const page = await (await bridge({ action: 'read', id, section: 'timeline', offset, version: overview.version })).json()
+    parts += page.fragment
+    offset = page.nextOffset
+  } while (offset)
+  assert.equal(JSON.parse(parts)[0].body.content, longBody)
   openDatabase(dbPath).close()
   assert.equal((await (await owner(path)).json()).result.investigationId, id)
   assert.equal((await owner('/tasks/' + second.id, 'DELETE')).status, 204)

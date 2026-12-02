@@ -39,7 +39,9 @@ pnpm start
 
 ## 继续讨论调查结果
 
-从待办的「调查结果」复制调查 ID，和你想追问的问题一起发给有部署访问权限的 Codex。它可以读到完整接续时间线、可读取的附件、模型报告和已同步的讨论，再将讨论结论和下一步写回报告。打开的详情页会自动更新。重新分析沿用同一个 ID，讨论历史继续可查。
+从待办的「调查结果」复制调查 ID。在普通 ChatGPT 对话中选用私有插件「AI Inbox 调查助手」，或将 ID 交给有部署访问权限的 Codex。读取范围包括接续时间线、可读取的附件、模型报告和已同步的讨论。讨论结论和下一步可以写回报告，打开的详情页会自动更新。重新分析沿用同一个 ID，讨论历史继续可查。
+
+私有 ChatGPT 插件通过服务专用的 Bearer 凭据访问调查接口。部署时将该凭据的 SHA-256 十六进制散列存为 SQLite 同目录的 `chat-investigations.sha256`，将凭据本身保存在插件的服务端秘密变量中。接口仅支持按调查 ID 读取和追加讨论。
 
 部署维护者可以在应用主机上，使用有权访问 SQLite 的服务账号运行 `node server/index.mjs investigation read INV-…`。打包部署时将入口替换为 `index.cjs`，并设置 `INBOX_DB_PATH` 指向该实例的数据库。读命令以 JSON 返回 `context`、`report`、`discussion` 和 `version`。用 `investigation sync INV-…` 从标准输入提交 JSON，字段为 `baseVersion`（读取时的 `version`）、`summary`、`conclusion`、`nextSteps`（字符串数组）。遇到 `investigation_changed` 时重新读取合并，再同步。调查 ID 需要配合既有服务器权限使用。
 

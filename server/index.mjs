@@ -33,6 +33,8 @@ function startServer() {
   const dataPath = resolve(process.env.INBOX_DB_PATH ?? 'data/inbox.sqlite')
   mkdirSync(dirname(dataPath), { recursive: true })
   const db = openDatabase(dataPath)
+  const investigationCredential = resolve(dirname(dataPath), 'chat-investigations.sha256')
+  const investigationTokenHash = existsSync(investigationCredential) ? readFileSync(investigationCredential, 'utf8').trim() : undefined
   const built = resolve('dist')
   const credentialDirectory = process.env.CREDENTIALS_DIRECTORY
   const workspaceConfig = credentialDirectory && resolve(credentialDirectory, 'workspace-oidc.json')
@@ -42,7 +44,7 @@ function startServer() {
   const chatGPT = createInboxChatGPT()
   const app = createApp({
     db, secret, origin, passwordHash, dist: existsSync(built) ? built : null,
-    trustProxy: trusted, pathPrefix, workspaceLogin, analysisEnabled: Boolean(chatGPT)
+    trustProxy: trusted, pathPrefix, workspaceLogin, analysisEnabled: Boolean(chatGPT), investigationTokenHash
   })
   const stopReading = startReading(db, { client: chatGPT })
   const stopAnalysis = startTaskAnalysis(db, { client: chatGPT })

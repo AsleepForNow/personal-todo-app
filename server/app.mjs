@@ -9,6 +9,7 @@ import { archiveChunk, archiveParts, queueReading, registerArchives, saveArchive
 import { readingEntry, readingInfo } from './reading.mjs'
 import { queueTaskAnalysis, taskAnalysisStatus } from './task-analysis.mjs'
 import { describeMailVersion, findMailVersionGroup } from './mail-versions.mjs'
+import { registerInvestigationBridge } from './investigation-bridge.mjs'
 
 const ANNOTATION_FIELDS = 'id, note, anchor, created_at AS createdAt'
 const ANNOTATION_OWNER = 'task_id=? AND EXISTS (SELECT 1 FROM tasks WHERE id=task_id AND deleted_at IS NULL AND duplicate_of IS NULL)'
@@ -41,7 +42,7 @@ function validId(value) {
   return /^[1-9][0-9]{0,14}$/.test(value) ? Number(value) : 0
 }
 
-export function createApp({ db, secret, origin, passwordHash, dist, trustProxy = false, pathPrefix = '', workspaceLogin, analysisEnabled = false }) {
+export function createApp({ db, secret, origin, passwordHash, dist, trustProxy = false, pathPrefix = '', workspaceLogin, analysisEnabled = false, investigationTokenHash }) {
   const app = express()
   const taskResponse = item => ({ ...item, timeline: getTaskTimeline(db, item) })
   app.disable('x-powered-by')
@@ -85,6 +86,7 @@ export function createApp({ db, secret, origin, passwordHash, dist, trustProxy =
     db.prepare('SELECT 1').get()
     res.json({ ok: true })
   })
+  registerInvestigationBridge(app, db, investigationTokenHash)
 
   const gas = express.Router()
   gas.use(express.raw({ type: 'application/json', limit: '8mb', inflate: false }))
