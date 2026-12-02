@@ -7,6 +7,7 @@ import { validPasswordHash } from './security.mjs'
 import { startReading } from './reading.mjs'
 import { createInboxChatGPT } from './siwc.mjs'
 import { startTaskAnalysis } from './task-analysis.mjs'
+import { startDailySummary } from './daily-summary.mjs'
 
 process.umask(0o077)
 if (process.argv[2] === 'investigation') void runInvestigationCommand(process.argv.slice(3))
@@ -48,10 +49,11 @@ function startServer() {
   })
   const stopReading = startReading(db, { client: chatGPT })
   const stopAnalysis = startTaskAnalysis(db, { client: chatGPT })
+  const stopDailySummary = startDailySummary(db, { client: chatGPT })
   const server = app.listen(port, host, () => console.log('AI Inbox is ready'))
   server.requestTimeout = 45000
   server.headersTimeout = 15000
   for (const signal of ['SIGTERM', 'SIGINT']) {
-    process.once(signal, () => server.close(() => void Promise.allSettled([stopReading(), stopAnalysis()]).then(() => db.close())))
+    process.once(signal, () => server.close(() => void Promise.allSettled([stopReading(), stopAnalysis(), stopDailySummary()]).then(() => db.close())))
   }
 }

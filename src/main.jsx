@@ -1,6 +1,7 @@
 import ArchiveReading from './archive-reading.jsx'
 import ReadingAnnotations from './reading-annotations.jsx'
 import { AnalysisButton, AnalysisResult, prefetchTaskAnalysis, useTaskAnalysis } from './task-analysis.jsx'
+import { DailySummaryView, formatDayHeading, groupCompletedByDay, useDailySummaryIndex } from './daily-summary.jsx'
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Markdown from 'react-markdown'
@@ -475,6 +476,7 @@ function Workspace({ expire, logout }) {
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState('')
   const [selected, setSelected] = useState(null)
+  const [summaryDay, setSummaryDay] = useState(null)
   const [detail, setDetail] = useState(null)
   const [detailError, setDetailError] = useState('')
   const [sync, setSync] = useState(null)
@@ -662,6 +664,7 @@ function Workspace({ expire, logout }) {
 
   function pick(id) {
     timelineRequest.current = null
+    setSummaryDay(null)
     if (id !== selected) {
       setTimelineAnchor(null)
       setMessage('')
@@ -671,6 +674,16 @@ function Workspace({ expire, logout }) {
       detailChange.current = id
       setSelected(id)
     }
+    setMobileDetail(true)
+  }
+  function openDailySummary(day) {
+    timelineRequest.current = null
+    setTimelineAnchor(null)
+    setSelected(null)
+    setDetail(null)
+    setDetailError('')
+    detailChange.current = null
+    setSummaryDay(day)
     setMobileDetail(true)
   }
   function openRelated(id, button) {
@@ -723,6 +736,7 @@ function Workspace({ expire, logout }) {
     setOffset(0)
     setMobileDetail(false)
     setSelected(null)
+    setSummaryDay(null)
     setDetail(null)
     setDetailError('')
     setMessage('')
@@ -829,6 +843,8 @@ function Workspace({ expire, logout }) {
 
   const tab = tabs.find((entry) => entry.id === view)
   const tabCount = list.counts[view === 'all' ? 'total' : view] ?? 0
+  const { index: summaryIndex, refreshIndex: refreshSummaryIndex } = useDailySummaryIndex(view === 'completed', revision, loadError)
+  const completedGroups = useMemo(() => view === 'completed' ? groupCompletedByDay(list.items) : [], [view, list.items])
   const hasActiveFilters = Boolean(kind || source || plan)
   const filtered = Boolean(query || hasActiveFilters)
   const syncTone = sync?.phase === 'error' || (sync?.attemptedAt && Date.now() - sync.attemptedAt > 20 * 60000)
@@ -896,16 +912,41 @@ function Workspace({ expire, logout }) {
               <div className="list-items">
                 {listError && <div className="placeholder"><CircleAlert size={25} /><p>{listError}</p><Button variant="outline" onClick={() => refreshReading()}>重试</Button></div>}
                 {!listError && !list.items.length && <div className="placeholder list-placeholder"><div className="empty-icon"><Inbox size={27} strokeWidth={1.65} /></div><strong>{listLoading ? '正在加载' : filtered ? '没有匹配的待办' : '这里还没有待办'}</strong>{!listLoading && view === 'pending' && !filtered && <Button variant="outline" onClick={() => openEditorDialog({})}><Plus size={15} />新建一条</Button>}</div>}
-                {!listError && list.items.map((item, index) => <TaskRow key={`${listBatch}:${item.id}`} index={index} item={item} selected={selected === item.id} onSelect={() => pick(item.id)} onPrefetch={() => { previewRelated(item.id); prefetchTaskAnalysis(item.id, revision) }} />)}
+                {!listError && view === 'completed' && completedGroups.map((group) => {
+                  const meta = summaryIndex.items?.[group.day]
+                  const activeSummary = summaryDay === group.day
+                  const busySummary = meta?.state === 'queued' || meta?.state === 'running'
+                  const label = busySummary ? '总结中…' : meta?.hasReport ? '查看总结' : '总结当日'
+                  return <div className="day-group" key={group.day}>
+                    <div className="day-group-header">
+                      <span className="day-group-title">
+                        <strong>{formatDayHeading(group.day)}</strong>
+                        <small>{group.items.length} 项</small>
+                      </span>
+                      <button type="button" className={'day-summary-trigger' + (activeSummary ? ' active' : '')}
+                        data-has-report={meta?.hasReport ? '' : undefined}
+                        data-stale={meta?.stale ? '' : undefined}
+                        data-busy={busySummary ? '' : undefined}
+                        onClick={() => openDailySummary(group.day)}>
+                        <Sparkles size={13} aria-hidden="true" />{label}
+                      </button>
+                    </div>
+                    <div className="day-group-rows">
+                      {group.items.map((item, index) => <TaskRow key={`${listBatch}:${item.id}`} index={index} item={item} selected={selected === item.id} onSelect={() => pick(item.id)} onPrefetch={() => { previewRelated(item.id); prefetchTaskAnalysis(item.id, revision) }} />)}
+                    </div>
+                  </div>
+                })}
+                {!listError && view !== 'completed' && list.items.map((item, index) => <TaskRow key={`${listBatch}:${item.id}`} index={index} item={item} selected={selected === item.id} onSelect={() => pick(item.id)} onPrefetch={() => { previewRelated(item.id); prefetchTaskAnalysis(item.id, revision) }} />)}
                 {(list.more || offset > 0) && <div className="paging">{offset > 0 && <Button variant="outline" size="sm" disabled={listLoading} onClick={() => movePage(-30)}>上一页</Button>}{list.more && <Button variant="outline" size="sm" disabled={listLoading} onClick={() => movePage(30)}>下一页</Button>}</div>}
               </div>
               <span ref={listEnd} className="scroll-end" aria-hidden="true" />
             </section>
           </div>
           <div className={'scroll-frame detail-wrap' + (mobileDetail ? ' show-mobile' : '')}>
-            <Detail item={detail} preview={selected ? list.items.find(entry => entry.id === selected) : null} selected={selected} failure={detailError} loading={Boolean(selected && !detail && !detailError)} onBack={closeDetail} change={change} busy={busy} openEditor={() => { timelineRequest.current = null; openEditorDialog(detail) }} askDelete={() => { timelineRequest.current = null; setDeleteOpen(true) }} askArchive={() => openStatusNote('archived')} askComplete={() => openStatusNote('completed')}
-              openRelated={openRelated} previewRelated={previewRelated} timelineAnchor={timelineAnchor} onReadingUpdate={refreshReading} onAnnotationError={loadError} analysisRevision={revision}
-              fetchAttachment={(id, file) => mutate(() => download('/tasks/' + id + '/attachments/' + file.id, file.name), '')} />
+            {summaryDay ? <DailySummaryView day={summaryDay} revision={revision} onBack={closeDetail} onOpenTask={pick} onError={loadError} onIndexChange={refreshSummaryIndex} />
+              : <Detail item={detail} preview={selected ? list.items.find(entry => entry.id === selected) : null} selected={selected} failure={detailError} loading={Boolean(selected && !detail && !detailError)} onBack={closeDetail} change={change} busy={busy} openEditor={() => { timelineRequest.current = null; openEditorDialog(detail) }} askDelete={() => { timelineRequest.current = null; setDeleteOpen(true) }} askArchive={() => openStatusNote('archived')} askComplete={() => openStatusNote('completed')}
+                openRelated={openRelated} previewRelated={previewRelated} timelineAnchor={timelineAnchor} onReadingUpdate={refreshReading} onAnnotationError={loadError} analysisRevision={revision}
+                fetchAttachment={(id, file) => mutate(() => download('/tasks/' + id + '/attachments/' + file.id, file.name), '')} />}
           </div>
         </div>
       </div>

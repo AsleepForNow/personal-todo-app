@@ -8,6 +8,7 @@ import { registerWorkspaceLogin } from './workspace-sso.mjs'
 import { archiveChunk, archiveParts, queueReading, registerArchives, saveArchiveChunk } from './archives.mjs'
 import { readingEntry, readingInfo } from './reading.mjs'
 import { queueTaskAnalysis, taskAnalysisStatus } from './task-analysis.mjs'
+import { dailySummaryStatus, listDailySummaries, queueDailySummary, validDay } from './daily-summary.mjs'
 import { describeMailVersion, findMailVersionGroup } from './mail-versions.mjs'
 import { registerInvestigationBridge } from './investigation-bridge.mjs'
 
@@ -364,6 +365,24 @@ export function createApp({ db, secret, origin, passwordHash, dist, trustProxy =
     if (!analysisEnabled) return res.status(503).json({ error: 'analysis_unavailable' })
     queueTaskAnalysis(db, item.id)
     res.status(202).json(taskAnalysisStatus(db, item, analysisEnabled))
+  })
+
+  app.get('/api/daily-summaries', (_req, res) => {
+    res.json(listDailySummaries(db, analysisEnabled))
+  })
+  app.get('/api/daily-summaries/:day', (req, res) => {
+    const day = validDay(req.params.day)
+    if (!day) return res.status(400).json({ error: 'invalid_day' })
+    res.json(dailySummaryStatus(db, day, analysisEnabled))
+  })
+  app.post('/api/daily-summaries/:day', (req, res) => {
+    const day = validDay(req.params.day)
+    if (!day) return res.status(400).json({ error: 'invalid_day' })
+    if (!analysisEnabled) return res.status(503).json({ error: 'analysis_unavailable' })
+    const current = dailySummaryStatus(db, day, analysisEnabled)
+    if (!current.taskCount) return res.status(400).json({ error: 'no_completed_tasks' })
+    queueDailySummary(db, day)
+    res.status(202).json(dailySummaryStatus(db, day, analysisEnabled))
   })
 
   app.get('/api/tasks/:taskId/reading', (req,res) => {

@@ -7,9 +7,9 @@ const displaySource = "CASE WHEN " + gmailSource + " THEN 'Gmail' ELSE source EN
 const schedule = "COALESCE(NULLIF(planning, ''), inbox_schedule(title, summary, received_at))"
 const importance = 'inbox_priority(priority, auto_priority, title, summary)'
 const taskColumns = 'id, title, summary, ' + displaySource + ' AS source, (' + gmailSource + ') AS sourceFromGmail,' +
-  ' category, kind, priority, status, starred, received_at AS receivedAt, planning, auto_priority AS autoPriority, ' +
+  ' category, kind, priority, status, starred, received_at AS receivedAt, completed_at AS completedAt, planning, auto_priority AS autoPriority, ' +
   schedule + ' AS schedule, ' + importance + ' AS effectivePriority'
-const taskDetail = taskColumns + ', body, sender, gmail_id AS gmailId, gmail_thread_id AS gmailThreadId, original_subject AS originalSubject, html, format, skipped_attachments AS skippedAttachments, truncated, completion_note AS completionNote, archive_note AS archiveNote, completed_at AS completedAt, follow_up_of AS followUpOf'
+const taskDetail = taskColumns + ', body, sender, gmail_id AS gmailId, gmail_thread_id AS gmailThreadId, original_subject AS originalSubject, html, format, skipped_attachments AS skippedAttachments, truncated, completion_note AS completionNote, archive_note AS archiveNote, follow_up_of AS followUpOf'
 const visibleTask = 'deleted_at IS NULL AND duplicate_of IS NULL'
 
 export function openDatabase(path, { existing = false, readOnly = false } = {}) {
@@ -38,6 +38,10 @@ export function openDatabase(path, { existing = false, readOnly = false } = {}) 
     ' task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, state TEXT NOT NULL,' +
     ' queued_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER, input_hash TEXT, report TEXT, error TEXT);' +
     " CREATE INDEX IF NOT EXISTS task_analysis_queue ON task_analysis(queued_at) WHERE state IN ('queued','running');" +
+    ' CREATE TABLE IF NOT EXISTS daily_summaries (' +
+    ' day TEXT PRIMARY KEY, state TEXT NOT NULL,' +
+    ' queued_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER, input_hash TEXT, report TEXT, error TEXT);' +
+    " CREATE INDEX IF NOT EXISTS daily_summaries_queue ON daily_summaries(queued_at) WHERE state IN ('queued','running');" +
     ' CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);' +
     ' CREATE TABLE IF NOT EXISTS nonces (value TEXT PRIMARY KEY, expires INTEGER NOT NULL);' +
     ' CREATE TABLE IF NOT EXISTS sync_state (id INTEGER PRIMARY KEY CHECK(id=1), requested INTEGER NOT NULL DEFAULT 0,' +
@@ -167,8 +171,9 @@ export function listTasks(db, { view, query, category, kind, source, plan, offse
     filters.push('(' + schedule + ')=?')
     values.push(plan === 'today' ? today : plan)
   }
+  const orderBy = view === 'completed' ? 'COALESCE(completed_at, received_at) DESC, id DESC' : 'received_at DESC, id DESC'
   const rows = db.prepare('SELECT ' + taskColumns + ' FROM tasks WHERE ' + filters.join(' AND ') +
-    ' ORDER BY received_at DESC, id DESC LIMIT 31 OFFSET ?').all(...values, offset)
+    ' ORDER BY ' + orderBy + ' LIMIT 31 OFFSET ?').all(...values, offset)
   const counts = db.prepare("SELECT count(*) AS total, count(*) FILTER (WHERE status='pending') AS pending," +
     "count(*) FILTER (WHERE status='completed') AS completed, count(*) FILTER (WHERE status='archived') AS archived," +
     "count(*) FILTER (WHERE starred=1) AS starred FROM tasks WHERE " + visibleTask).get()
