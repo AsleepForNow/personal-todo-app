@@ -42,6 +42,13 @@ export function openDatabase(path, { existing = false, readOnly = false } = {}) 
     ' day TEXT PRIMARY KEY, state TEXT NOT NULL,' +
     ' queued_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER, input_hash TEXT, report TEXT, error TEXT);' +
     " CREATE INDEX IF NOT EXISTS daily_summaries_queue ON daily_summaries(queued_at) WHERE state IN ('queued','running');" +
+    ' CREATE TABLE IF NOT EXISTS journal_entries (' +
+    ' id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL, starred INTEGER NOT NULL DEFAULT 0,' +
+    ' created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER,' +
+    " echo_state TEXT NOT NULL DEFAULT 'idle', echo_queued_at INTEGER, echo_started_at INTEGER," +
+    " echo_completed_at INTEGER, echo_text TEXT NOT NULL DEFAULT '', echo_input_hash TEXT, echo_error TEXT);" +
+    ' CREATE INDEX IF NOT EXISTS journal_entries_list ON journal_entries(created_at DESC, id DESC) WHERE deleted_at IS NULL;' +
+    " CREATE INDEX IF NOT EXISTS journal_entries_echo_queue ON journal_entries(echo_queued_at) WHERE deleted_at IS NULL AND echo_state IN ('queued','running');" +
     ' CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);' +
     ' CREATE TABLE IF NOT EXISTS nonces (value TEXT PRIMARY KEY, expires INTEGER NOT NULL);' +
     ' CREATE TABLE IF NOT EXISTS sync_state (id INTEGER PRIMARY KEY CHECK(id=1), requested INTEGER NOT NULL DEFAULT 0,' +

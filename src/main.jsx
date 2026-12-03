@@ -2,13 +2,14 @@ import ArchiveReading from './archive-reading.jsx'
 import ReadingAnnotations from './reading-annotations.jsx'
 import { AnalysisButton, AnalysisResult, prefetchTaskAnalysis, useTaskAnalysis } from './task-analysis.jsx'
 import { DailySummaryView, formatDayHeading, groupCompletedByDay, useDailySummaryIndex } from './daily-summary.jsx'
+import { JournalView } from './journal.jsx'
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   Archive, ArrowLeft, CalendarClock, Check, CheckCircle2, ChevronDown, CircleAlert, CircleCheck,
-  FileText, Flag, Inbox, Layers3, ListTodo, LockKeyhole, LogOut, Mail, Moon, Paperclip, Pencil, Plus,
+  Feather, FileText, Flag, Inbox, Layers3, ListTodo, LockKeyhole, LogOut, Mail, Moon, Paperclip, Pencil, Plus,
   RotateCcw, Search, SlidersHorizontal, Sparkles, Star, Sun, Trash2, X
 } from 'lucide-react'
 import { api, download } from './api.js'
@@ -572,6 +573,7 @@ function Workspace({ expire, logout }) {
   }, [view, query, kind, source, plan, offset])
 
   useEffect(() => {
+    if (view === 'journal') return
     const control = new AbortController()
     setListLoading(true)
     setListError('')
@@ -841,8 +843,9 @@ function Workspace({ expire, logout }) {
     }, '待办已删除')
   }
 
-  const tab = tabs.find((entry) => entry.id === view)
-  const tabCount = list.counts[view === 'all' ? 'total' : view] ?? 0
+  const isJournal = view === 'journal'
+  const tab = tabs.find((entry) => entry.id === view) ?? { id: 'journal', title: '随记' }
+  const tabCount = isJournal ? 0 : (list.counts[view === 'all' ? 'total' : view] ?? 0)
   const { index: summaryIndex, refreshIndex: refreshSummaryIndex } = useDailySummaryIndex(view === 'completed', revision, loadError)
   const completedGroups = useMemo(() => view === 'completed' ? groupCompletedByDay(list.items) : [], [view, list.items])
   const hasActiveFilters = Boolean(kind || source || plan)
@@ -852,14 +855,19 @@ function Workspace({ expire, logout }) {
       ? 'busy' : sync?.phase === 'success' ? 'ok' : ''
   const listBatch = `${view}|${query}|${kind}|${source}|${plan}|${offset}`
   const updateFilter = (setter, value) => { setter(value); setOffset(0) }
-  return <div className={'shell' + (mobileDetail ? ' mobile-reading' : '')}>
+  return <div className={'shell' + (mobileDetail ? ' mobile-reading' : '') + (isJournal ? ' in-journal' : '')}>
     <aside className="side">
       <Brand />
       <nav aria-label="待办视图" ref={navRef}>
-        {navPill && <span className={'nav-pill' + (navPill.animate ? ' nav-pill-ready' : '')} aria-hidden="true"
+        {navPill && !isJournal && <span className={'nav-pill' + (navPill.animate ? ' nav-pill-ready' : '')} aria-hidden="true"
           style={{ width: navPill.w, height: navPill.h, transform: `translate3d(${navPill.x}px, ${navPill.y}px, 0)` }} />}
         {tabs.map(({ id, title, icon: Icon }) => <button key={id} className={id === view ? 'active' : ''} aria-current={id === view ? 'page' : undefined} onClick={() => switchView(id)}><Icon size={19} /><span>{title}</span>{Boolean(id === 'all' ? list.counts.total : list.counts[id]) && <small>{id === 'all' ? list.counts.total : list.counts[id]}</small>}</button>)}
       </nav>
+      <div className="side-journal-wrap">
+        <button type="button" className={'side-journal' + (isJournal ? ' active' : '')} aria-current={isJournal ? 'page' : undefined} onClick={() => switchView('journal')}>
+          <Feather size={18} /><span>随记</span>
+        </button>
+      </div>
       <div className="side-bottom">
         <button className="sync-sidebar" onClick={() => setSyncOpen(true)}><span><Mail size={17} /> Gmail 同步</span><SyncLabel sync={sync} /></button>
         <Button className="w-full justify-start" variant="ghost" onClick={() => mutate(logout, '')}><LogOut size={17} />退出登录</Button>
@@ -872,6 +880,9 @@ function Workspace({ expire, logout }) {
           {tabCount > 0 && <span>{tabCount}</span>}
         </div>
         <div className="top-actions">
+          <Button variant="ghost" size="icon" className={'mobile-journal' + (isJournal ? ' active' : '')} onClick={() => switchView(isJournal ? 'pending' : 'journal')} title="随记" aria-label={isJournal ? '返回收件箱' : '打开随记'} aria-pressed={isJournal}>
+            <Feather size={17} />
+          </Button>
           <Button variant="ghost" size="icon" className="mobile-sync" data-sync={syncTone} onClick={() => setSyncOpen(true)} title="同步状态" aria-label="同步状态">
             <RotateCcw size={17} /><i aria-hidden="true" />
           </Button>
@@ -883,7 +894,7 @@ function Workspace({ expire, logout }) {
           <Button className="desktop-only" onClick={() => openEditorDialog({})}><Plus size={17} /><span>新建待办</span></Button>
         </div>
       </header>
-      <div className="workspace-inner">
+      {isJournal ? <JournalView onError={loadError} onNotice={setMessage} /> : <div className="workspace-inner">
         <div className="page-heading" key={tab.id}>
           <h1>{tab.title}</h1>
           <p>{view === 'pending' ? '有 ' + (list.counts.pending ?? 0) + ' 条待办等待处理' : tabCount + ' 条待办'}</p>
@@ -949,11 +960,11 @@ function Workspace({ expire, logout }) {
                 fetchAttachment={(id, file) => mutate(() => download('/tasks/' + id + '/attachments/' + file.id, file.name), '')} />}
           </div>
         </div>
-      </div>
+      </div>}
     </main>
-    <button type="button" className="mobile-fab" onClick={() => openEditorDialog({})} aria-label="新建待办">
+    {!isJournal && <button type="button" className="mobile-fab" onClick={() => openEditorDialog({})} aria-label="新建待办">
       <Plus size={24} strokeWidth={2.4} />
-    </button>
+    </button>}
     <Toast message={message} onClose={() => setMessage('')} />
     <SyncModal open={syncOpen} close={() => setSyncOpen(false)} sync={sync} busy={busy} request={() => mutate(async () => setSync(await api('/sync/request', { method: 'POST' })), '已提交同步请求')} />
     {editor && <TaskEditor key={editorKey} open={editorOpen} editor={editor} onClose={() => setEditorOpen(false)} save={save} />}

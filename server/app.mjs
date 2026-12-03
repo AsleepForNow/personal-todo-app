@@ -9,6 +9,11 @@ import { archiveChunk, archiveParts, queueReading, registerArchives, saveArchive
 import { readingEntry, readingInfo } from './reading.mjs'
 import { queueTaskAnalysis, taskAnalysisStatus } from './task-analysis.mjs'
 import { dailySummaryStatus, listDailySummaries, queueDailySummary, validDay } from './daily-summary.mjs'
+import {
+  clearJournalEcho, createJournalEntry, deleteJournalEntry, getJournalEntry,
+  listJournalEntries, parseJournalCreate, parseJournalList, parseJournalUpdate,
+  queueJournalEcho, updateJournalEntry
+} from './journal.mjs'
 import { describeMailVersion, findMailVersionGroup } from './mail-versions.mjs'
 import { registerInvestigationBridge } from './investigation-bridge.mjs'
 
@@ -383,6 +388,35 @@ export function createApp({ db, secret, origin, passwordHash, dist, trustProxy =
     if (!current.taskCount) return res.status(400).json({ error: 'no_completed_tasks' })
     queueDailySummary(db, day)
     res.status(202).json(dailySummaryStatus(db, day, analysisEnabled))
+  })
+
+  app.get('/api/journal', (req, res) => {
+    const { q, starred, offset } = parseJournalList(req.query)
+    res.json(listJournalEntries(db, { q, starred, offset }, analysisEnabled))
+  })
+  app.post('/api/journal', (req, res) => {
+    const { content } = parseJournalCreate(req.body)
+    res.status(201).json(createJournalEntry(db, content))
+  })
+  app.patch('/api/journal/:id', (req, res) => {
+    const updated = updateJournalEntry(db, validId(req.params.id), parseJournalUpdate(req.body))
+    if (!updated) return res.status(404).json({ error: 'not_found' })
+    res.json(updated)
+  })
+  app.delete('/api/journal/:id', (req, res) => {
+    res.status(deleteJournalEntry(db, validId(req.params.id)) ? 204 : 404).end()
+  })
+  app.post('/api/journal/:id/echo', (req, res) => {
+    const id = validId(req.params.id)
+    if (!getJournalEntry(db, id)) return res.status(404).json({ error: 'not_found' })
+    if (!analysisEnabled) return res.status(503).json({ error: 'analysis_unavailable' })
+    queueJournalEcho(db, id)
+    res.status(202).json(getJournalEntry(db, id))
+  })
+  app.delete('/api/journal/:id/echo', (req, res) => {
+    const cleared = clearJournalEcho(db, validId(req.params.id))
+    if (!cleared) return res.status(404).json({ error: 'not_found' })
+    res.json(cleared)
   })
 
   app.get('/api/tasks/:taskId/reading', (req,res) => {
