@@ -987,7 +987,10 @@ html:has(.dialog-content) { overflow: hidden; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hairline);
 }
+.journal-composer-right { display: inline-flex; align-items: center; gap: 10px; }
 .journal-now { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.journal-word-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; opacity: .82; }
+.journal-card-meta { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .journal-search { max-width: 100%; height: 36px; border-radius: 10px; }
 
 .journal-empty {
@@ -1040,7 +1043,8 @@ html:has(.dialog-content) { overflow: hidden; }
 .journal-edit-form textarea {
   padding: 10px 12px; border-radius: 10px; background: var(--field-bg);
 }
-.journal-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.journal-edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.journal-edit-actions .journal-word-count { margin-right: auto; }
 
 .journal-card-foot { display: flex; align-items: center; justify-content: flex-start; padding-top: 2px; }
 .journal-echo-trigger {

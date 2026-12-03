@@ -35,6 +35,10 @@ function formatEntryStamp(time) {
   return `${monthDayFormat.format(date)} · ${timeOfDayLabel(date)} ${hourMinuteFormat.format(date)}`
 }
 
+function countChars(text) {
+  return (text ?? '').replace(/\s+/g, '').length
+}
+
 function groupByMonth(items) {
   const groups = []
   const map = new Map()
@@ -271,9 +275,12 @@ export function JournalView({ onError, onNotice }) {
         />
         <div className="journal-composer-foot">
           <span className="journal-now">{nowLabel}</span>
-          <Button type="submit" size="sm" disabled={saving || !draft.trim()}>
-            {saving ? '正在收下…' : '收下'}
-          </Button>
+          <div className="journal-composer-right">
+            {countChars(draft) > 0 && <span className="journal-word-count">{countChars(draft)} 字</span>}
+            <Button type="submit" size="sm" disabled={saving || !draft.trim()}>
+              {saving ? '正在收下…' : '收下'}
+            </Button>
+          </div>
         </div>
       </form>
 
@@ -301,7 +308,10 @@ export function JournalView({ onError, onNotice }) {
               const echoErrorText = echo.error ? (echoErrors[echo.error] ?? echoErrors.analysis_failed) : ''
               return <article className="journal-card" key={entry.id}>
                 <div className="journal-card-head">
-                  <time dateTime={new Date(entry.createdAt).toISOString()}>{formatEntryStamp(entry.createdAt)}</time>
+                  <span className="journal-card-meta">
+                    <time dateTime={new Date(entry.createdAt).toISOString()}>{formatEntryStamp(entry.createdAt)}</time>
+                    <span className="journal-word-count">· {countChars(entry.content)} 字</span>
+                  </span>
                   <div className="journal-card-actions">
                     <button type="button" className={'journal-icon-btn star-button' + (entry.starred ? ' active' : '')}
                       aria-label={entry.starred ? '取消星标' : '标星'} aria-pressed={entry.starred}
@@ -324,6 +334,7 @@ export function JournalView({ onError, onNotice }) {
                       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void saveEdit(event)
                     }} />
                   <div className="journal-edit-actions">
+                    <span className="journal-word-count">{countChars(editingText)} 字</span>
                     <Button type="button" variant="ghost" size="sm" disabled={editSaving} onClick={() => setEditingId(null)}>取消</Button>
                     <Button type="submit" size="sm" disabled={editSaving || !editingText.trim()}>{editSaving ? '正在保存…' : '保存'}</Button>
                   </div>
