@@ -47,7 +47,7 @@ export const updateTask = z.object({
   ...taskFields,
   planning,
   autoPriority: z.boolean(),
-  completionNote: bounded(4000),
+  completionNote: bounded(240000),
   archiveNote: bounded(4000),
   status: z.enum(['pending', 'completed', 'archived']),
   starred: z.boolean()
@@ -56,7 +56,8 @@ export const updateTask = z.object({
 export const followUp = z.object({
   title: taskFields.title.optional(),
   planning: planning.default(''),
-  completionNote: bounded(4000).optional()
+  completionNote: bounded(240000).optional(),
+  copyNoteToBody: z.boolean().default(true)
 }).strict().refine(({ title, completionNote }) => Boolean(title || completionNote))
 
 export const annotationNote = z.object({ note: bounded(4000).min(1) }).strict()

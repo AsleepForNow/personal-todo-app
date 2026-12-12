@@ -255,13 +255,15 @@ export function createApp({ db, secret, origin, passwordHash, dist, trustProxy =
     const id = validId(req.params.id)
     const input = parse(followUp, req.body)
     const title = input.title ?? input.completionNote.split(/\r?\n/, 1)[0].slice(0, 300).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
-    const body = input.title === undefined && title !== input.completionNote ? input.completionNote : ''
+    const body = input.title === undefined
+      ? (title !== input.completionNote ? input.completionNote : '')
+      : (input.copyNoteToBody && input.completionNote ? input.completionNote : '')
     const result = transaction(db, () => {
       const parent = db.prepare('SELECT status, category, kind, completion_note AS completionNote FROM tasks WHERE id=? AND deleted_at IS NULL AND duplicate_of IS NULL').get(id)
       if (!parent) return { status: 404, error: 'not_found' }
-      const existing = db.prepare('SELECT id, title, planning FROM tasks WHERE follow_up_of=? AND deleted_at IS NULL').get(id)
+      const existing = db.prepare('SELECT id, title, body, planning FROM tasks WHERE follow_up_of=? AND deleted_at IS NULL').get(id)
       if (existing) {
-        if (parent.status === 'completed' && existing.title === title && existing.planning === input.planning &&
+        if (parent.status === 'completed' && existing.title === title && existing.body === body && existing.planning === input.planning &&
             (input.completionNote === undefined || input.completionNote === parent.completionNote)) {
           return { status: 200, nextId: existing.id }
         }

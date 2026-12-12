@@ -251,6 +251,7 @@ test('completing and creating a follow-up keeps the progress and one linked succ
   const [first, retry] = await Promise.all(attempts.map(response => response.json()))
   assert.equal(first.id, retry.id)
   assert.equal(first.status, 'pending')
+  assert.equal(first.body, input.completionNote)
   assert.equal(first.planning, input.planning)
   assert.equal(first.category, parent.category)
   assert.equal(first.kind, parent.kind)
@@ -263,6 +264,17 @@ test('completing and creating a follow-up keeps the progress and one linked succ
   assert.equal((await owner('/tasks/' + first.id, 'DELETE')).status, 204)
   assert.equal((await (await owner(path)).json()).nextTask, null)
   assert.equal((await owner(path, 'DELETE')).status, 204)
+
+  const optOutParent = await (await owner('/tasks', 'POST', { title: '不带入正文测试' })).json()
+  const longNote = '# 方案\n\n' + '长备注内容。'.repeat(1200)
+  const optOutNext = await (await owner('/tasks/' + optOutParent.id + '/follow-up', 'POST', {
+    title: '下一步不含备注', completionNote: longNote, copyNoteToBody: false
+  })).json()
+  assert.equal(optOutNext.body, '')
+  const optOutDone = await (await owner('/tasks/' + optOutParent.id)).json()
+  assert.equal(optOutDone.completionNote, longNote)
+  assert.equal((await owner('/tasks/' + optOutNext.id, 'DELETE')).status, 204)
+  assert.equal((await owner('/tasks/' + optOutParent.id, 'DELETE')).status, 204)
 })
 
 test('a follow-up can use the completion note and preserve its full text', async () => {

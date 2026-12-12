@@ -231,6 +231,7 @@ function StatusNoteDialog({ open, item, action, mobileCompletion, onClose, onCon
   const [followUp, setFollowUp] = useState(false)
   const [nextTitle, setNextTitle] = useState('')
   const [planning, setPlanning] = useState('')
+  const [copyNoteToBody, setCopyNoteToBody] = useState(true)
   const Icon = action.icon
   const canFollowUp = action.field === 'completionNote' && !item.nextTask
   const completionNote = note.trim()
@@ -242,12 +243,12 @@ function StatusNoteDialog({ open, item, action, mobileCompletion, onClose, onCon
   function submit(event) {
     event.preventDefault()
     if (!canSubmit || busy) return
-    const next = followUp ? (mobileCompletion ? { planning } : { title, planning }) : undefined
+    const next = followUp ? (mobileCompletion ? { planning } : { title, planning, copyNoteToBody }) : undefined
     onConfirm(completionNote || undefined, next)
   }
   return <Modal open={open} onClose={onClose} title={action.title} description={description}>
     <form onSubmit={submit} className="grid gap-4">
-      <label className="field">{action.label} <textarea rows={4} maxLength={4000} placeholder={action.placeholder} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+      <label className="field">{action.label} <textarea rows={4} maxLength={action.field === 'completionNote' ? 240000 : 4000} placeholder={action.placeholder} value={note} onChange={(event) => setNote(event.target.value)} /></label>
       {canFollowUp && <label className="follow-up-toggle">
         <input type="checkbox" checked={followUp} onChange={(event) => setFollowUp(event.target.checked)} />
         {mobileCompletion ? '把备注作为下一步待办' : '创建下一步待办'}
@@ -256,6 +257,10 @@ function StatusNoteDialog({ open, item, action, mobileCompletion, onClose, onCon
         <div>
           <div className="follow-up-fields">
             {!mobileCompletion && <label className="field">下一步标题 <input required={followUp} disabled={!followUp} maxLength={300} placeholder="接下来要做什么？" value={nextTitle} onChange={(event) => setNextTitle(event.target.value)} /></label>}
+            {!mobileCompletion && <label className="follow-up-subtoggle">
+              <input type="checkbox" disabled={!followUp} checked={copyNoteToBody} onChange={(event) => setCopyNoteToBody(event.target.checked)} />
+              将完成备注带入下一步正文
+            </label>}
             <label className="field">安排日期（可选） <input type="date" disabled={!followUp} value={planning} onChange={(event) => setPlanning(event.target.value)} /></label>
           </div>
         </div>
@@ -461,7 +466,7 @@ function TaskReading({ item, readingBody, readingHtml, onReadingUpdate, fetchAtt
           <a className="original-mail" href={'https://mail.google.com/mail/#all/' + mail.gmailThreadId} target="_blank" rel="noopener noreferrer"><Mail size={15} />{mail.title || '在 Gmail 打开邮件'} · {formatTime(mail.receivedAt)}</a>
         </li>)}</ul>
     </details>}
-    {item.completionNote && <section className="summary task-note"><strong>完成备注</strong><p>{item.completionNote}</p></section>}
+    {item.completionNote && <section className="summary task-note"><strong>完成备注</strong><div className="prose task-note-body"><Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{item.completionNote}</Markdown></div></section>}
     {item.archiveNote && <section className="summary task-note"><strong>归档备注</strong><p>{item.archiveNote}</p></section>}
   </>
 }
