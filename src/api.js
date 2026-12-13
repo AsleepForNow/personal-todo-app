@@ -4,7 +4,7 @@ const copy = {
   invalid_input: '请检查输入内容和长度。',
   not_found: '这条待办已删除或不存在。',
   login_required: '登录已过期，请重新登录。',
-  invalid_origin: '请从 AI Inbox 的正式地址打开网页。',
+  invalid_origin: '请从拾贝的正式地址打开网页。',
   payload_too_large: '内容超过大小限制。',
   follow_up_exists: '这条待办已有下一步，请从详情打开它。',
   follow_up_not_pending: '这条待办的状态已变化，请刷新后重试。',
@@ -27,7 +27,7 @@ async function request(path, options = {}) {
     })
   } catch (error) {
     if (error.name === 'AbortError') throw error
-    throw new Error('无法连接 AI Inbox，请稍后重试。')
+    throw new Error('无法连接拾贝，请稍后重试。')
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))

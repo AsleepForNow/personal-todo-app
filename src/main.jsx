@@ -62,7 +62,7 @@ const markdownComponents = {
 }
 
 function Brand() {
-  return <div className="brand"><div className="brand-icon" aria-hidden="true"><ListTodo size={22} strokeWidth={2.1} /></div><div><strong>AI Inbox</strong><span>个人待办收件箱</span></div></div>
+  return <div className="brand"><div className="brand-icon" aria-hidden="true"><ListTodo size={22} strokeWidth={2.1} /></div><div><strong>拾贝</strong><span>个人待办收件箱</span></div></div>
 }
 
 function Login({ onLogin, firstError }) {
@@ -85,7 +85,7 @@ function Login({ onLogin, firstError }) {
   return <main className="login-screen">
     <section className="login-card">
       <Brand />
-      <h1>登录 AI Inbox</h1>
+      <h1>登录拾贝</h1>
       <p>登录后查看、阅读和处理你的个人待办。</p>
       <form onSubmit={submit} className="grid gap-4">
         <label className="field">访问密码<input type="password" autoComplete="current-password" required maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
@@ -975,7 +975,7 @@ function Workspace({ expire, logout }) {
     {editor && <TaskEditor key={editorKey} open={editorOpen} editor={editor} onClose={() => setEditorOpen(false)} save={save} />}
     {statusNote && <StatusNoteDialog key={statusNote.key} open={statusNoteOpen} item={statusNote.item} action={statusNoteActions[statusNote.status]}
       mobileCompletion={statusNote.mobileCompletion} busy={busy} error={statusNoteError} onClose={() => { if (!busy) setStatusNoteOpen(false) }} onConfirm={confirmStatusNote} />}
-    <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="删除待办" description="正文和附件会从 AI Inbox 删除，Gmail 中的原邮件仍可查看。">
+    <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="删除待办" description="正文和附件会从拾贝删除，Gmail 中的原邮件仍可查看。">
       <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setDeleteOpen(false)}>取消</Button><Button variant="danger" disabled={busy} onClick={destroy}>删除待办</Button></div>
     </Modal>
   </div>

@@ -1,7 +1,7 @@
 {
-  "name": "AI Inbox",
-  "short_name": "AI Inbox",
-  "description": "个人 AI 待办收件箱",
+  "name": "拾贝",
+  "short_name": "拾贝",
+  "description": "拾贝 · 个人待办收件箱",
   "lang": "zh-Hans",
   "start_url": "./",
   "scope": "./",
