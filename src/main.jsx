@@ -62,7 +62,7 @@ const markdownComponents = {
 }
 
 function Brand() {
-  return <div className="brand"><div className="brand-icon" aria-hidden="true"><ListTodo size={22} strokeWidth={2.1} /></div><div><strong>拾贝</strong><span>个人待办收件箱</span></div></div>
+  return <div className="brand"><div className="brand-icon" aria-hidden="true"><ListTodo size={22} strokeWidth={2.1} /></div><strong>拾贝</strong></div>
 }
 
 function Login({ onLogin, firstError }) {
