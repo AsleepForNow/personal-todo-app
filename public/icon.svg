@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="shibei-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6d4bb5"/>
+      <stop offset="100%" stop-color="#4b2f8a"/>
+    </linearGradient>
+    <mask id="shibei-ribs" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+      <rect width="32" height="32" fill="#fff"/>
+      <g stroke="#000" stroke-width="1.35" stroke-linecap="round">
+        <path d="M15.05 20.55 L12.2 5.7"/>
+        <path d="M16.95 20.55 L19.8 5.7"/>
+        <path d="M14.05 21.1 L8.2 7.8"/>
+        <path d="M17.95 21.1 L23.8 7.8"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#shibei-bg)"/>
+  <g transform="translate(8 8) scale(1.5)">
+    <path d="M16 25.5 L5.2 14.2 A11.5 11.5 0 0 1 26.8 14.2 Z" fill="#ffffff" mask="url(#shibei-ribs)"/>
+    <rect x="12" y="24" width="8" height="2.8" rx="1.4" fill="#ffffff"/>
+  </g>
+</svg>

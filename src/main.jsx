@@ -3,7 +3,7 @@ import ReadingAnnotations from './reading-annotations.jsx'
 import { AnalysisButton, AnalysisResult, prefetchTaskAnalysis, useTaskAnalysis } from './task-analysis.jsx'
 import { DailySummaryView, formatDayHeading, groupCompletedByDay, useDailySummaryIndex } from './daily-summary.jsx'
 import { JournalView } from './journal.jsx'
-import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -61,8 +61,27 @@ const markdownComponents = {
   img: ({ alt }) => alt ? <span>{alt}</span> : null
 }
 
+function ShibeiLogo({ size = 22 }) {
+  const maskId = useId()
+  return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <defs>
+      <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+        <rect width="32" height="32" fill="#fff" />
+        <g stroke="#000" strokeWidth="1.35" strokeLinecap="round">
+          <path d="M15.05 20.55 L12.2 5.7" />
+          <path d="M16.95 20.55 L19.8 5.7" />
+          <path d="M14.05 21.1 L8.2 7.8" />
+          <path d="M17.95 21.1 L23.8 7.8" />
+        </g>
+      </mask>
+    </defs>
+    <path d="M16 25.5 L5.2 14.2 A11.5 11.5 0 0 1 26.8 14.2 Z" fill="currentColor" mask={`url(#${maskId})`} />
+    <rect x="12" y="24" width="8" height="2.8" rx="1.4" fill="currentColor" />
+  </svg>
+}
+
 function Brand() {
-  return <div className="brand"><div className="brand-icon" aria-hidden="true"><ListTodo size={22} strokeWidth={2.1} /></div><strong>拾贝</strong></div>
+  return <div className="brand"><div className="brand-icon" aria-hidden="true"><ShibeiLogo size={22} /></div><strong>拾贝</strong></div>
 }
 
 function Login({ onLogin, firstError }) {
