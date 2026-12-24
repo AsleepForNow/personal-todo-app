@@ -9,7 +9,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   Archive, ArrowLeft, CalendarClock, Check, CheckCircle2, ChevronDown, CircleAlert, CircleCheck,
-  Feather, FileText, Flag, Inbox, Layers3, ListTodo, LockKeyhole, LogOut, Mail, Moon, Paperclip, Pencil, Plus,
+  ExternalLink, Eye, EyeOff, Feather, FileText, Flag, Inbox, Layers3, ListTodo, LockKeyhole, LogOut, Mail, Moon, MoreHorizontal, Paperclip, Pencil, Plus,
   RotateCcw, Search, SlidersHorizontal, Sparkles, Star, Sun, Trash2, X
 } from 'lucide-react'
 import { api, download } from './api.js'
@@ -20,7 +20,7 @@ import { localDay } from '../server/planning.mjs'
 import './styles.css'
 
 const DeadlinePicker = lazy(() => import('./components/ui/date-picker.jsx'))
-const mobileLayout = '(max-width: 760px)'
+const mobileLayout = '(max-width: 768px)'
 const themeStorageKey = 'ai-inbox-theme'
 
 function readSavedTheme() {
@@ -57,8 +57,29 @@ const formatRelativeDate = (time) => {
 const formatTime = (time) => time ? new Intl.DateTimeFormat('zh-Hans', { dateStyle: 'medium', timeStyle: 'short' }).format(time) : '暂无'
 const initialList = { items: [], counts: {}, sources: [], more: false }
 const markdownComponents = {
+  h1: ({ node, ...props }) => <h3 {...props} />,
+  h2: ({ node, ...props }) => <h4 {...props} />,
+  h3: ({ node, ...props }) => <h5 {...props} />,
+  h4: ({ node, ...props }) => <h6 {...props} />,
   a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
   img: ({ alt }) => alt ? <span>{alt}</span> : null
+}
+
+function extractSourceUrl(body) {
+  if (!body) return ''
+  const match = body.match(/https?:\/\/[^\s<>)"'\u3000-\u303F\uFF00-\uFFEF]+/)
+  return match ? match[0].replace(/[.,;:!?。，；：！？]+$/, '') : ''
+}
+
+function formatSyncAge(sync) {
+  const ts = sync?.lastSuccess || sync?.attemptedAt
+  if (!ts) return ''
+  const diffMin = Math.floor((Date.now() - ts) / 60000)
+  if (diffMin < 2) return '刚刚'
+  if (diffMin < 60) return `${diffMin}分钟前`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}小时前`
+  return formatDate(ts)
 }
 
 function ShibeiLogo({ size = 22 }) {
@@ -80,14 +101,18 @@ function ShibeiLogo({ size = 22 }) {
   </svg>
 }
 
+const shibeiIconUrl = `${import.meta.env.BASE_URL}shibei-glass.png`
+
 function Brand() {
-  return <div className="brand"><div className="brand-icon" aria-hidden="true"><ShibeiLogo size={22} /></div><strong>拾贝</strong></div>
+  return <div className="brand"><div className="brand-icon" aria-hidden="true"><img src={shibeiIconUrl} alt="" /></div><strong>拾贝</strong></div>
 }
 
 function Login({ onLogin, firstError }) {
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState(firstError ?? '')
   const [busy, setBusy] = useState(false)
+  const inputRef = useRef(null)
   async function submit(event) {
     event.preventDefault()
     setBusy(true)
@@ -107,15 +132,30 @@ function Login({ onLogin, firstError }) {
       <h1>登录拾贝</h1>
       <p>登录后查看、阅读和处理你的个人待办。</p>
       <form onSubmit={submit} className="grid gap-4">
-        <label className="field">访问密码<input type="password" autoComplete="current-password" required maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <div className="field">
+          <label htmlFor="shibei-password">访问密码</label>
+          <div className="login-password-row" data-has-value={password ? '1' : undefined}>
+            <div className="login-password-shell">
+              <input ref={inputRef} id="shibei-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="请输入访问密码" required maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" className="login-peek" aria-label={showPassword ? '隐藏密码' : '显示密码'} aria-pressed={showPassword}
+                onClick={() => { setShowPassword((v) => !v); inputRef.current?.focus() }}>
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+            <button type="button" className="pinch-clear" aria-label="清空密码"
+              onClick={() => { setPassword(''); setShowPassword(false); inputRef.current?.focus() }}>
+              <X size={16} />
+            </button>
+          </div>
+        </div>
         {error && <p className="error" role="alert">{error}</p>}
-        <Button disabled={busy}><LockKeyhole size={16} />{busy ? '正在登录' : '登录'}</Button>
+        <Button className="login-submit" disabled={busy}><LockKeyhole size={16} />{busy ? '正在登录' : '登录'}</Button>
       </form>
     </section>
   </main>
 }
 
-function SyncLabel({ sync }) {
+function SyncLabel({ sync, prefix = '' }) {
   const waiting = sync?.requested > sync?.handled
   const stale = sync?.attemptedAt && Date.now() - sync.attemptedAt > 20 * 60000
   const phase = sync?.phase
@@ -128,7 +168,7 @@ function SyncLabel({ sync }) {
   else if (waiting) label = '同步已排队'
   else if (phase === 'success') label = '同步正常'
   const active = !error && !stale && (phase === 'running' || phase === 'working' || waiting)
-  return <span className={'sync-label ' + ((error || stale) ? 'sync-issue' : active ? 'sync-busy' : phase === 'success' ? 'sync-ok' : '')}><i />{label}</span>
+  return <span className={'sync-label ' + ((error || stale) ? 'sync-issue' : active ? 'sync-busy' : phase === 'success' ? 'sync-ok' : '')}><i />{prefix}{label}</span>
 }
 
 function SyncModal({ open, close, sync, request, busy }) {
@@ -323,13 +363,13 @@ function TaskRow({ item, selected, onSelect, onPrefetch, index = 0 }) {
       <strong>{item.title}</strong>
       <time dateTime={new Date(item.receivedAt).toISOString()}>{formatRelativeDate(item.receivedAt)}</time>
     </span>
-    {item.summary && <span className="row-summary">{item.summary}</span>}
     <span className="row-meta row-bottom">
       <span className="row-taxonomy">
-        {showSource && <><span className="row-source">{item.source}</span><i /></>}
-        {item.kind}
+        <span className={'row-dot ' + (item.sourceFromGmail ? 'gmail' : 'manual')} aria-hidden="true" />
+        {showSource && <><span className="row-source">{item.source}</span><span className="row-sep" aria-hidden="true">·</span></>}
+        <span>{item.kind}</span>
       </span>
-      <span className="row-planning"><PlanBadges item={item} compact />{Boolean(item.starred) && <Star size={14} className="text-amber-500" fill="currentColor" aria-label="已收藏" />}</span>
+      <span className="row-planning"><PlanBadges item={item} compact />{Boolean(item.starred) && <Star size={13} className="text-amber-500" fill="currentColor" aria-label="已收藏" />}</span>
     </span>
   </button>
 }
@@ -386,6 +426,36 @@ function TaskTimeline({ taskId, steps, onSelect, onPreview }) {
   </section>
 }
 
+function MoreActionsMenu({ item, busy, change, askArchive, askDelete }) {
+  const [open, setOpen] = useState(false)
+  const wrap = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event) => { if (wrap.current && !wrap.current.contains(event.target)) setOpen(false) }
+    const onKey = (event) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) } }
+    document.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey) }
+  }, [open])
+  return <div className="more-menu-wrap" ref={wrap}>
+    <Button variant="ghost" size="icon" className="detail-icon-btn" title="更多操作" aria-label="更多操作"
+      aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen((v) => !v)}>
+      <MoreHorizontal size={17} />
+    </Button>
+    {open && <div className="more-menu" role="menu">
+      {item.status !== 'pending' && <button type="button" role="menuitem" className="more-menu-item" onClick={() => { setOpen(false); change({ status: 'pending' }) }}>
+        <RotateCcw size={15} />移回收件箱
+      </button>}
+      {item.status !== 'archived' && <button type="button" role="menuitem" className="more-menu-item mobile-only-menu-item" onClick={() => { setOpen(false); askArchive() }}>
+        <Archive size={15} />归档待办
+      </button>}
+      <button type="button" role="menuitem" className="more-menu-item more-menu-danger" onClick={() => { setOpen(false); askDelete() }}>
+        <Trash2 size={15} />删除待办
+      </button>
+    </div>}
+  </div>
+}
+
 function Detail({ item, preview, loading, failure, selected, onBack, change, openEditor, askDelete, askArchive, askComplete, openRelated, previewRelated, timelineAnchor, fetchAttachment, onReadingUpdate, onAnnotationError, analysisRevision, busy }) {
   const panel = useRef(null)
   const readingBody = useRef(null)
@@ -413,26 +483,38 @@ function Detail({ item, preview, loading, failure, selected, onBack, change, ope
     if (timelineAnchor.focused && document.activeElement !== step) step.focus({ preventScroll: true })
   }, [selected, timelineAnchor])
 
+  const analysisLabel = analysis.active
+    ? (analysis.data?.state === 'queued' ? '分析排队中' : '分析中')
+    : analysis.data?.result ? '重新分析' : 'ChatGPT 分析'
+
   return <section className={'detail-panel' + (selected ? ' detail-open' : '')} aria-label="阅读详情" tabIndex={0} ref={panel}>
     {selected && <div className={'detail-tools' + (item && !loading && !failure ? ' has-annotations' : '')}>
-      <Button className="mobile-back" variant="ghost" size="sm" onClick={onBack}><ArrowLeft size={17} />返回列表</Button>
+      <Button className="mobile-back detail-icon-btn" variant="ghost" size="sm" onClick={onBack}><ArrowLeft size={17} /><span>返回</span></Button>
       {item && !loading && !failure && <>
-        <span className="task-status detail-tools-status"><i />{statusNames[item.status]}</span>
+        <span className="task-status detail-tools-status" data-status={item.status}><i />{statusNames[item.status]}</span>
         <div className="detail-tools-actions">
           <ReadingAnnotations key={item.id} task={item.id} body={readingBody}
             bodyVersion={item.format === 'html' && item.html ? item.html : item.body} panel={panel} onError={onAnnotationError} onUpdate={onReadingUpdate} />
-          <Button variant="ghost" size="icon" className="star-button" title={item.starred ? '取消收藏' : '收藏'} aria-label={item.starred ? '取消收藏' : '收藏'} aria-pressed={Boolean(item.starred)} disabled={busy} onClick={() => change({ starred: !item.starred })}><Star size={17} fill={item.starred ? 'currentColor' : 'none'} /></Button>
-          <Button variant="ghost" size="icon" title="编辑" aria-label="编辑" disabled={busy} onClick={openEditor}><Pencil size={16} /></Button>
-          <Button variant="ghost" size="icon" title="删除" aria-label="删除" disabled={busy} onClick={askDelete}><Trash2 size={16} /></Button>
-          {item.status !== 'archived' && <Button variant="ghost" size="icon" className="desktop-quick-action" title="归档" aria-label="归档" disabled={busy} onClick={askArchive}><Archive size={16} /></Button>}
+          <AnalysisButton analysis={analysis} className="desktop-toolbar-analysis" />
+          <span className="detail-tools-divider" aria-hidden="true" />
+          <Button variant="ghost" size="icon" className="star-button detail-icon-btn" title={item.starred ? '取消收藏' : '收藏'} aria-label={item.starred ? '取消收藏' : '收藏'} aria-pressed={Boolean(item.starred)} disabled={busy} onClick={() => change({ starred: !item.starred })}><Star size={17} fill={item.starred ? 'currentColor' : 'none'} /></Button>
+          <Button variant="ghost" size="icon" className="detail-icon-btn" title="编辑" aria-label="编辑" disabled={busy} onClick={openEditor}><Pencil size={16} /></Button>
+          {item.status !== 'archived' && <Button variant="ghost" size="icon" className="desktop-quick-action detail-icon-btn" title="归档" aria-label="归档" disabled={busy} onClick={askArchive}><Archive size={16} /></Button>}
+          <MoreActionsMenu item={item} busy={busy} change={change} askArchive={askArchive} askDelete={askDelete} />
           {item.status === 'pending' && <Button size="sm" className="desktop-quick-complete" disabled={busy} onClick={askComplete}><Check size={15} />完成</Button>}
+          {item.status !== 'pending' && <Button variant="outline" size="sm" className="desktop-quick-reopen" disabled={busy} onClick={() => change({ status: 'pending' })}><RotateCcw size={14} />移回收件箱</Button>}
         </div>
       </>}
     </div>}
     {loading && preview && <article className="reading reading-preview">
       <div className="task-title-row"><h2>{preview.title}</h2></div>
-      <div className="reading-meta"><SourcePill name={preview.source} fromGmail={preview.sourceFromGmail} /><span className="meta-tag">{preview.kind}</span><PlanBadges item={preview} /></div>
-      <p className="received"><CalendarClock size={15} />{formatTime(preview.receivedAt)}</p>
+      <div className="reading-meta-bar">
+        <SourcePill name={preview.source} fromGmail={preview.sourceFromGmail} />
+        <span className="meta-tag">{preview.kind}</span>
+        <PlanBadges item={preview} />
+        <span className="meta-dot" aria-hidden="true">·</span>
+        <time className="meta-time">{formatTime(preview.receivedAt)}</time>
+      </div>
       {preview.summary && <section className="summary"><strong>摘要</strong><p>{preview.summary}</p></section>}
       <div className="detail-skeleton" aria-label="正在加载正文">
         <span style={{ width: '92%' }} />
@@ -446,28 +528,50 @@ function Detail({ item, preview, loading, failure, selected, onBack, change, ope
     {item && !loading && !failure && <article key={timelineAnchor ? 'timeline-swap' : item.id} className={timelineAnchor ? 'reading reading-swap' : 'reading'}>
       <div className="task-title-row">
         <h2>{item.title}</h2>
-        <AnalysisButton analysis={analysis} />
       </div>
-      <div className="reading-meta"><SourcePill name={item.source} fromGmail={item.sourceFromGmail} /><span className="meta-tag">{item.kind}</span><PlanBadges item={item} /></div>
-      <p className="received"><CalendarClock size={15} />{formatTime(item.receivedAt)}</p>
+      <div className="reading-meta-bar">
+        <SourcePill name={item.source} fromGmail={item.sourceFromGmail} />
+        <span className="meta-tag">{item.kind}</span>
+        <PlanBadges item={item} />
+        <span className="meta-dot" aria-hidden="true">·</span>
+        <time className="meta-time">{formatTime(item.receivedAt)}</time>
+        {item.originalSubject && item.originalSubject !== item.title && <>
+          <span className="meta-dot" aria-hidden="true">·</span>
+          <details className="meta-original-subject">
+            <summary>邮件原题</summary>
+            <div className="meta-original-subject-pop">{item.originalSubject}</div>
+          </details>
+        </>}
+      </div>
       <TaskTimeline key={item.timeline?.[0]?.id ?? item.id} taskId={item.id} steps={item.timeline}
         onSelect={openRelated} onPreview={previewRelated} />
       <TaskReading key={item.id} item={item} readingBody={readingBody} readingHtml={readingHtml}
         onReadingUpdate={onReadingUpdate} fetchAttachment={fetchAttachment} busy={busy} />
       <AnalysisResult analysis={analysis} />
-      <div className="reading-actions">
-        {item.status !== 'pending' && <Button variant="outline" disabled={busy} onClick={() => change({ status: 'pending' })}><RotateCcw size={15} />移回收件箱</Button>}
-        {item.status !== 'archived' && <Button variant="outline" disabled={busy} onClick={askArchive}><Archive size={16} />归档</Button>}
-        {item.status === 'pending' && <Button disabled={busy} onClick={askComplete}><Check size={17} />标记完成</Button>}
-      </div>
     </article>}
+    {item && !loading && !failure && <div className="mobile-detail-bar">
+      <Button type="button" variant="outline" className="mobile-bar-analysis"
+        disabled={!analysis.data?.enabled || analysis.active} onClick={analysis.run}>
+        <Sparkles size={16} aria-hidden="true" />{analysisLabel}
+      </Button>
+      {item.status === 'pending'
+        ? <Button type="button" className="mobile-bar-complete" disabled={busy} onClick={askComplete}><Check size={17} />标记完成</Button>
+        : <Button type="button" variant="outline" className="mobile-bar-complete" disabled={busy} onClick={() => change({ status: 'pending' })}><RotateCcw size={16} />移回收件箱</Button>}
+    </div>}
     <span ref={end} className="scroll-end" aria-hidden="true" />
   </section>
 }
 
 function TaskReading({ item, readingBody, readingHtml, onReadingUpdate, fetchAttachment, busy }) {
+  const sourceUrl = useMemo(() => extractSourceUrl(item.body), [item.body])
   return <>
-    {item.originalSubject&&item.originalSubject!==item.title&&<details className="muted received"><summary>邮件原题</summary>{item.originalSubject}</details>}
+    {sourceUrl && <div className="source-link-card">
+      <div className="source-link-info">
+        <span className="source-link-label">来源链接</span>
+        <a className="source-link-url" href={sourceUrl} target="_blank" rel="noopener noreferrer">{sourceUrl}</a>
+      </div>
+      <a className="source-link-open" href={sourceUrl} target="_blank" rel="noopener noreferrer">打开原页<ExternalLink size={13} aria-hidden="true" /></a>
+    </div>}
     {item.summary && <section className="summary"><strong>摘要</strong><p>{item.summary}</p></section>}
     {Boolean(item.truncated) && <p className="notice">正文超出同步长度，已保留开头部分。</p>}
     {item.format === 'html' && item.html ? <div className="prose" ref={readingBody} dangerouslySetInnerHTML={readingHtml} /> : item.body ? <div className="prose" ref={readingBody}><Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{item.body}</Markdown></div> : <p className="muted">没有正文</p>}
@@ -881,101 +985,117 @@ function Workspace({ expire, logout }) {
   const updateFilter = (setter, value) => { setter(value); setOffset(0) }
   return <div className={'shell' + (mobileDetail ? ' mobile-reading' : '') + (isJournal ? ' in-journal' : '')}>
     <aside className="side">
-      <Brand />
+      <div className="side-head">
+        <Brand />
+        <button type="button" className="side-theme-btn" onClick={toggleTheme} title={theme === 'dark' ? '切换到浅色模式' : '切换到夜间模式'} aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到夜间模式'} aria-pressed={theme === 'dark'}>
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+      </div>
+      <button type="button" className="side-new-task" onClick={() => openEditorDialog({})}>
+        <Plus size={15} strokeWidth={2.2} /><span>新建待办</span>
+      </button>
       <nav aria-label="待办视图" ref={navRef}>
         {navPill && !isJournal && <span className={'nav-pill' + (navPill.animate ? ' nav-pill-ready' : '')} aria-hidden="true"
           style={{ width: navPill.w, height: navPill.h, transform: `translate3d(${navPill.x}px, ${navPill.y}px, 0)` }} />}
-        {tabs.map(({ id, title, icon: Icon }) => <button key={id} className={id === view ? 'active' : ''} aria-current={id === view ? 'page' : undefined} onClick={() => switchView(id)}><Icon size={19} /><span>{title}</span>{Boolean(id === 'all' ? list.counts.total : list.counts[id]) && <small>{id === 'all' ? list.counts.total : list.counts[id]}</small>}</button>)}
+        {tabs.map(({ id, title, icon: Icon }) => <button key={id} className={id === view ? 'active' : ''} aria-current={id === view ? 'page' : undefined} onClick={() => switchView(id)}><Icon size={17} /><span>{title}</span>{Boolean(id === 'all' ? list.counts.total : list.counts[id]) && <small>{id === 'all' ? list.counts.total : list.counts[id]}</small>}</button>)}
       </nav>
       <div className="side-journal-wrap">
         <button type="button" className={'side-journal' + (isJournal ? ' active' : '')} aria-current={isJournal ? 'page' : undefined} onClick={() => switchView('journal')}>
-          <Feather size={18} /><span>随记</span>
+          <Feather size={17} /><span>随记</span>
         </button>
       </div>
       <div className="side-bottom">
-        <button className="sync-sidebar" onClick={() => setSyncOpen(true)}><span><Mail size={17} /> Gmail 同步</span><SyncLabel sync={sync} /></button>
-        <Button className="w-full justify-start" variant="ghost" onClick={() => mutate(logout, '')}><LogOut size={17} />退出登录</Button>
+        <button type="button" className="sync-sidebar" onClick={() => setSyncOpen(true)}>
+          <SyncLabel sync={sync} prefix="Gmail " />
+          {formatSyncAge(sync) && <span className="sync-age">{formatSyncAge(sync)}</span>}
+        </button>
+        <button type="button" className="side-logout" onClick={() => mutate(logout, '')}><LogOut size={15} /><span>退出登录</span></button>
       </div>
     </aside>
     <main className="workspace">
       <header className="topbar">
         <div className="mobile-title">
-          <h1>{tab.title}</h1>
-          {tabCount > 0 && <span>{tabCount}</span>}
+          <span className="mobile-title-text">{tab.title}</span>
+          {tabCount > 0 && <span className="mobile-title-count">{tabCount}</span>}
         </div>
         <div className="top-actions">
           <Button variant="ghost" size="icon" className={'mobile-journal' + (isJournal ? ' active' : '')} onClick={() => switchView(isJournal ? 'pending' : 'journal')} title="随记" aria-label={isJournal ? '返回收件箱' : '打开随记'} aria-pressed={isJournal}>
-            <Feather size={17} />
+            <Feather size={18} />
           </Button>
           <Button variant="ghost" size="icon" className="mobile-sync" data-sync={syncTone} onClick={() => setSyncOpen(true)} title="同步状态" aria-label="同步状态">
-            <RotateCcw size={17} /><i aria-hidden="true" />
+            <RotateCcw size={18} /><i aria-hidden="true" />
           </Button>
           <Button variant="ghost" size="icon" onClick={toggleTheme} title={theme === 'dark' ? '切换到浅色模式' : '切换到夜间模式'} aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到夜间模式'} aria-pressed={theme === 'dark'}>
-            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </Button>
-          <Button variant="ghost" size="icon" className="mobile-logout" onClick={() => mutate(logout, '')} aria-label="退出登录"><LogOut size={17} /></Button>
-          <Button variant="outline" className="desktop-only" onClick={() => setSyncOpen(true)}><RotateCcw size={16} /><span>同步状态</span></Button>
-          <Button className="desktop-only" onClick={() => openEditorDialog({})}><Plus size={17} /><span>新建待办</span></Button>
+          <Button variant="ghost" size="icon" className="mobile-logout" onClick={() => mutate(logout, '')} aria-label="退出登录"><LogOut size={18} /></Button>
         </div>
       </header>
       {isJournal ? <JournalView onError={loadError} onNotice={setMessage} /> : <div className="workspace-inner">
-        <div className="page-heading" key={tab.id}>
-          <h1>{tab.title}</h1>
-          <p>{view === 'pending' ? '有 ' + (list.counts.pending ?? 0) + ' 条待办等待处理' : tabCount + ' 条待办'}</p>
-        </div>
-        <div className="toolbar">
-          <div className="search-row">
-            <label className="search"><Search size={17} /><input ref={search} type="search" aria-label="搜索待办" placeholder="搜索标题、正文或来源" maxLength={150} value={query} onChange={(event) => updateFilter(setQuery, event.target.value)} />{query ? <button className="clear-search" type="button" aria-label="清除搜索" onClick={() => { updateFilter(setQuery, ''); search.current.focus() }}><X size={15} /></button> : <kbd>Ctrl K</kbd>}</label>
-            <button type="button" className="mobile-filter-toggle" aria-expanded={filtersOpen || hasActiveFilters} aria-label="筛选待办"
-              data-active={hasActiveFilters ? '' : undefined} onClick={() => setFiltersOpen((open) => !open)}>
-              <SlidersHorizontal size={16} />
-            </button>
-          </div>
-          <div className="filters-collapse" data-open={filtersOpen || hasActiveFilters ? '' : undefined}>
-            <div>
-              <div className="filters" role="group" aria-label="筛选待办">
-                <FilterSelect label="按类型筛选" allLabel="全部类型" items={kinds} value={kind} onChange={(value) => updateFilter(setKind, value)} />
-                <FilterSelect label="按来源筛选" allLabel="全部来源" items={list.sources} value={source} onChange={(value) => updateFilter(setSource, value)} />
-                <FilterSelect label="按安排筛选" allLabel="全部安排" items={Object.keys(planFilters)} value={plan} onChange={(value) => updateFilter(setPlan, value)} />
-              </div>
-            </div>
-          </div>
-        </div>
         <div className="split-view">
-          <div className="scroll-frame">
-            <section className="list-panel" aria-label="待办列表" aria-busy={listLoading} tabIndex={0} ref={listPanel}>
-              <div className="list-items">
-                {listError && <div className="placeholder"><CircleAlert size={25} /><p>{listError}</p><Button variant="outline" onClick={() => refreshReading()}>重试</Button></div>}
-                {!listError && !list.items.length && <div className="placeholder list-placeholder"><div className="empty-icon"><Inbox size={27} strokeWidth={1.65} /></div><strong>{listLoading ? '正在加载' : filtered ? '没有匹配的待办' : '这里还没有待办'}</strong>{!listLoading && view === 'pending' && !filtered && <Button variant="outline" onClick={() => openEditorDialog({})}><Plus size={15} />新建一条</Button>}</div>}
-                {!listError && view === 'completed' && completedGroups.map((group) => {
-                  const meta = summaryIndex.items?.[group.day]
-                  const activeSummary = summaryDay === group.day
-                  const busySummary = meta?.state === 'queued' || meta?.state === 'running'
-                  const label = busySummary ? '总结中…' : meta?.hasReport ? '查看总结' : '总结当日'
-                  return <div className="day-group" key={group.day}>
-                    <div className="day-group-header">
-                      <span className="day-group-title">
-                        <strong>{formatDayHeading(group.day)}</strong>
-                        <small>{group.items.length} 项</small>
-                      </span>
-                      <button type="button" className={'day-summary-trigger' + (activeSummary ? ' active' : '')}
-                        data-has-report={meta?.hasReport ? '' : undefined}
-                        data-stale={meta?.stale ? '' : undefined}
-                        data-busy={busySummary ? '' : undefined}
-                        onClick={() => openDailySummary(group.day)}>
-                        <Sparkles size={13} aria-hidden="true" />{label}
-                      </button>
-                    </div>
-                    <div className="day-group-rows">
-                      {group.items.map((item, index) => <TaskRow key={`${listBatch}:${item.id}`} index={index} item={item} selected={selected === item.id} onSelect={() => pick(item.id)} onPrefetch={() => { previewRelated(item.id); prefetchTaskAnalysis(item.id, revision) }} />)}
+          <div className="list-column">
+            <div className="list-head">
+              <div className="list-head-title" key={tab.id}>
+                <h1>{tab.title}</h1>
+                <span>{view === 'pending' ? `${list.counts.pending ?? 0} 条待处理` : `${tabCount} 条待办`}</span>
+              </div>
+              <div className="toolbar">
+                <div className="search-row">
+                  <div className="search-pinch" data-has-value={query ? '1' : undefined}>
+                    <label className="search"><Search size={15} /><input ref={search} type="search" aria-label="搜索待办" placeholder="搜索标题、正文或来源" maxLength={150} value={query} onChange={(event) => updateFilter(setQuery, event.target.value)} />{!query && <kbd>⌘K</kbd>}</label>
+                    <button className="pinch-clear" type="button" aria-label="清除搜索" onClick={() => { updateFilter(setQuery, ''); search.current?.focus() }}><X size={14} /></button>
+                  </div>
+                  <button type="button" className="mobile-filter-toggle" aria-expanded={filtersOpen || hasActiveFilters} aria-label="筛选待办"
+                    data-active={hasActiveFilters ? '' : undefined} onClick={() => setFiltersOpen((open) => !open)}>
+                    <SlidersHorizontal size={16} />
+                  </button>
+                </div>
+                <div className="filters-collapse" data-open={filtersOpen || hasActiveFilters ? '' : undefined}>
+                  <div>
+                    <div className="filters" role="group" aria-label="筛选待办">
+                      <FilterSelect label="按类型筛选" shortLabel="类型" allLabel="全部类型" items={kinds} value={kind} onChange={(value) => updateFilter(setKind, value)} />
+                      <FilterSelect label="按来源筛选" shortLabel="来源" allLabel="全部来源" items={list.sources} value={source} onChange={(value) => updateFilter(setSource, value)} />
+                      <FilterSelect label="按安排筛选" shortLabel="安排" allLabel="全部安排" items={Object.keys(planFilters)} value={plan} onChange={(value) => updateFilter(setPlan, value)} />
                     </div>
                   </div>
-                })}
-                {!listError && view !== 'completed' && list.items.map((item, index) => <TaskRow key={`${listBatch}:${item.id}`} index={index} item={item} selected={selected === item.id} onSelect={() => pick(item.id)} onPrefetch={() => { previewRelated(item.id); prefetchTaskAnalysis(item.id, revision) }} />)}
-                {(list.more || offset > 0) && <div className="paging">{offset > 0 && <Button variant="outline" size="sm" disabled={listLoading} onClick={() => movePage(-30)}>上一页</Button>}{list.more && <Button variant="outline" size="sm" disabled={listLoading} onClick={() => movePage(30)}>下一页</Button>}</div>}
+                </div>
               </div>
-              <span ref={listEnd} className="scroll-end" aria-hidden="true" />
-            </section>
+            </div>
+            <div className="scroll-frame list-scroll-frame">
+              <section className="list-panel" aria-label="待办列表" aria-busy={listLoading} tabIndex={0} ref={listPanel}>
+                <div className="list-items">
+                  {listError && <div className="placeholder"><CircleAlert size={25} /><p>{listError}</p><Button variant="outline" onClick={() => refreshReading()}>重试</Button></div>}
+                  {!listError && !list.items.length && <div className="placeholder list-placeholder"><div className="empty-icon"><Inbox size={27} strokeWidth={1.65} /></div><strong>{listLoading ? '正在加载' : filtered ? '没有匹配的待办' : '这里还没有待办'}</strong>{!listLoading && view === 'pending' && !filtered && <Button variant="outline" onClick={() => openEditorDialog({})}><Plus size={15} />新建一条</Button>}</div>}
+                  {!listError && view === 'completed' && completedGroups.map((group) => {
+                    const meta = summaryIndex.items?.[group.day]
+                    const activeSummary = summaryDay === group.day
+                    const busySummary = meta?.state === 'queued' || meta?.state === 'running'
+                    const label = busySummary ? '总结中…' : meta?.hasReport ? '查看总结' : '总结当日'
+                    return <div className="day-group" key={group.day}>
+                      <div className="day-group-header">
+                        <span className="day-group-title">
+                          <strong>{formatDayHeading(group.day)}</strong>
+                          <small>{group.items.length} 项</small>
+                        </span>
+                        <button type="button" className={'day-summary-trigger' + (activeSummary ? ' active' : '')}
+                          data-has-report={meta?.hasReport ? '' : undefined}
+                          data-stale={meta?.stale ? '' : undefined}
+                          data-busy={busySummary ? '' : undefined}
+                          onClick={() => openDailySummary(group.day)}>
+                          <Sparkles size={13} aria-hidden="true" />{label}
+                        </button>
+                      </div>
+                      <div className="day-group-rows">
+                        {group.items.map((item, index) => <TaskRow key={`${listBatch}:${item.id}`} index={index} item={item} selected={selected === item.id} onSelect={() => pick(item.id)} onPrefetch={() => { previewRelated(item.id); prefetchTaskAnalysis(item.id, revision) }} />)}
+                      </div>
+                    </div>
+                  })}
+                  {!listError && view !== 'completed' && list.items.map((item, index) => <TaskRow key={`${listBatch}:${item.id}`} index={index} item={item} selected={selected === item.id} onSelect={() => pick(item.id)} onPrefetch={() => { previewRelated(item.id); prefetchTaskAnalysis(item.id, revision) }} />)}
+                  {(list.more || offset > 0) && <div className="paging">{offset > 0 && <Button variant="outline" size="sm" disabled={listLoading} onClick={() => movePage(-30)}>上一页</Button>}{list.more && <Button variant="outline" size="sm" disabled={listLoading} onClick={() => movePage(30)}>下一页</Button>}</div>}
+                </div>
+                <span ref={listEnd} className="scroll-end" aria-hidden="true" />
+              </section>
+            </div>
           </div>
           <div className={'scroll-frame detail-wrap' + (mobileDetail ? ' show-mobile' : '')}>
             {summaryDay ? <DailySummaryView day={summaryDay} revision={revision} onBack={closeDetail} onOpenTask={pick} onError={loadError} onIndexChange={refreshSummaryIndex} />
@@ -1000,7 +1120,48 @@ function Workspace({ expire, logout }) {
   </div>
 }
 
+function useLiquidGlint() {
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
+    const selector = '.ui-button-primary, .ui-button-outline, .pinch-clear, .mobile-fab'
+    let active = null
+    let raf = 0
+    let lastX = 0
+    let lastY = 0
+    const clear = () => {
+      if (raf) { cancelAnimationFrame(raf); raf = 0 }
+      if (active) { delete active.dataset.glint; active = null }
+    }
+    const onMove = (event) => {
+      const target = event.target instanceof Element ? event.target.closest(selector) : null
+      if (target !== active) { clear(); active = target }
+      if (!active) return
+      const rect = active.getBoundingClientRect()
+      lastX = event.clientX - rect.left
+      lastY = event.clientY - rect.top
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0
+          if (!active) return
+          active.style.setProperty('--mx', `${lastX.toFixed(1)}px`)
+          active.style.setProperty('--my', `${lastY.toFixed(1)}px`)
+          active.dataset.glint = '1'
+        })
+      }
+    }
+    document.addEventListener('pointermove', onMove, { passive: true })
+    window.addEventListener('blur', clear)
+    return () => {
+      clear()
+      document.removeEventListener('pointermove', onMove)
+      window.removeEventListener('blur', clear)
+    }
+  }, [])
+}
+
 function App() {
+  useLiquidGlint()
   const [user, setUser] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {

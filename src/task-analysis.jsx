@@ -121,14 +121,14 @@ export function useTaskAnalysis(task, revision, onError) {
   return { data, active: submitting || pending(data), failure: runFailure || loadFailure, run }
 }
 
-export function AnalysisButton({ analysis }) {
+export function AnalysisButton({ analysis, className = '' }) {
   const { data, active, run } = analysis
-  if (!data) return <span className="analysis-button analysis-button-placeholder" aria-hidden="true" />
+  if (!data) return <span className={'analysis-button analysis-button-placeholder ' + className} aria-hidden="true" />
   const label = active ? (data?.state === 'queued' ? '分析排队中' : '分析中') : data?.result ? '重新分析' : 'ChatGPT 分析'
-  return <Button type="button" size="sm" variant="outline" className="analysis-button analysis-button-ready"
+  return <Button type="button" size="sm" variant="outline" className={'analysis-button analysis-button-ready ' + className}
     data-active={active ? 'true' : undefined}
     disabled={!data?.enabled || active} onClick={run}>
-    <Sparkles size={15} aria-hidden="true" />{label}
+    <Sparkles size={14} aria-hidden="true" />{label}
   </Button>
 }
 
