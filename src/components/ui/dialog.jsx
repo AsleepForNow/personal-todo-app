@@ -14,7 +14,7 @@ export function Modal({ open, onClose, title, description, taskDialog = false, c
         {taskDialog ? <header className="task-dialog-header">
           <div>{heading}</div>
         </header> : heading}
-        <Dialog.Close asChild><Button variant="ghost" size="icon" className="absolute right-3 top-3" aria-label="关闭"><X size={18} /></Button></Dialog.Close>
+        <Dialog.Close asChild><Button variant="ghost" size="icon" className="dialog-close" aria-label="关闭"><X size={18} /></Button></Dialog.Close>
         {children}
       </Dialog.Content>
     </Dialog.Portal>
